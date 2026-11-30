@@ -97,6 +97,7 @@ A version bump does not immediately notify someone staying on the same page. Imm
 | Date | Application commit | Version bump | Verification |
 | --- | --- | --- | --- |
 | 2026-10-14 | `1593973` | `V.75` → `V.76` | Independently read back; all other fields unchanged. |
+| 2026-10-20 | `af07b9d` | `V.76` → `V.77` | Explicit version-only request; independently read back; all other fields unchanged. |
 
 Always fetch the live version before the next bump. The table records completed changes, not a guaranteed current database value.
 

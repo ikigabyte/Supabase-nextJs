@@ -8,6 +8,7 @@ export const orderKeys: Record<OrderTypes, string[]> = {
     "special-doublesided",
     "special-sequential",
     "special-bda",
+    "special-removable",
     "rush-regular",
     "sheets-gloss",
     "sheets-matte",
@@ -109,14 +110,15 @@ export function assignKeyType(
   const keys = orderKeys[orderType];
   if (!keys) return "unassigned";
 
-  // Rush orders for print take highest priority.
   if (orderType === "print") {
+    if (order.material === "removable") return "special-removable";
+
     const suffix = order.quantity?.includes("tiles") ? "tiles" : "regular";
 
     const isSheet = isSheetShape(order.shape);
     const isMetallic = order.ink?.toLowerCase() === "metallic";
 
-    // Rush takes priority over Sheets and Special for every non-roll print order.
+    // Rush takes priority over the remaining categories for non-roll print orders.
     if (order.rush === true && order.material !== "roll") {
       const rushKey = keys.find((k) => k.startsWith("rush"));
       if (rushKey) return rushKey;
