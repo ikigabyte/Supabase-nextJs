@@ -11,28 +11,22 @@ export function getBrowserClient() {
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
       {
         realtime: {
-          worker: true,
+          worker: typeof Worker !== 'undefined',
+          heartbeatCallback: (status) => recordRealtimeDiagnostic('heartbeat', status),
           logger: (kind: string, message: string, data: unknown) => {
-            // This SDK can pass an undefined message for native WebSocket errors.
-            if (typeof message !== 'string') {
-              if (kind === 'transport') recordRealtimeDiagnostic('transport', 'error')
-              return
-            }
-            if (kind === 'push' && message.startsWith('phoenix heartbeat ')) {
-              recordRealtimeDiagnostic('heartbeat', 'sent')
-            } else if (kind === 'receive' && message.includes('phoenix phx_reply ')) {
-              recordRealtimeDiagnostic('heartbeat', message.startsWith('ok ') ? 'ok' : 'error')
-            } else if (kind === 'transport' && message.startsWith('heartbeat timeout')) {
-              recordRealtimeDiagnostic('heartbeat', 'timeout')
-            } else if (kind === 'transport' && message.startsWith('connected to')) {
+            if (kind === 'worker' && message === 'worker error') {
+              recordRealtimeDiagnostic('worker', 'worker error')
+            } else if (kind === 'transport' && message?.startsWith('connected to')) {
               recordRealtimeDiagnostic('transport', 'OPEN')
-            } else if (kind === 'transport' || (kind === 'worker' && message === 'worker error')) {
+            } else if (kind === 'transport' && message === 'close') {
               const event = data as CloseEvent | undefined
-              recordRealtimeDiagnostic(kind, message === 'close' ? 'close' : kind === 'worker' ? 'worker error' : 'error', {
+              recordRealtimeDiagnostic('transport', 'close', {
                 code: event?.code,
                 reason: event?.reason,
                 wasClean: event?.wasClean,
               })
+            } else if (kind === 'transport' && (!message || message === 'error')) {
+              recordRealtimeDiagnostic('transport', 'error')
             }
           },
         },

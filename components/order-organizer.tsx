@@ -129,7 +129,7 @@ const metallicInkHeaderColor = "text-purple-400";
 
 const REALTIME_IDLE_MS = 2 * 60 * 1000; // this is 2 minutes
 const orderZeroCheckTime = 30 * 60 * 1000; // 30 minutes
-const REALTIME_DISCONNECTED_WARNING = "Realtime disconnected. Updates may be delayed while reconnecting. Refresh the page if this continues.";
+const REALTIME_DISCONNECTED_WARNING = "Realtime disconnected. Checking for changes every 15 seconds while online and retrying the live connection.";
 const REALTIME_DISCONNECTED_TOAST_ID = "realtime-disconnected-checkbox-warning";
 const MOVE_ORDER_DELAY_MS = 3000;
 
@@ -588,13 +588,6 @@ export function OrderOrganizer({ orderType, defaultPage }: { orderType: OrderTyp
   const lastVisibilityRefreshAtRef = useRef<number>(0);
   // const [lastUpdatedOrderTimeRef, setLastUpdatedOrderTimeRef] = useState<{ current: string | null }>({ current: null });
 
-  const [resubscribeToken, bumpResubscribeToken] = useState(0);
-
-  const forceResubscribe = useCallback(() => {
-    void reconnectOrders();
-    bumpResubscribeToken((n) => n + 1);
-  }, []);
-
   const [menuAnchorEl, setMenuAnchorEl] = useState<HTMLElement | null>(null);
   // const shiftDown = useRef(false); // you can delete this if you don't use it elsewhere
   const lastUrlSelectedNameId = useRef<string | null>(null);
@@ -711,44 +704,6 @@ export function OrderOrganizer({ orderType, defaultPage }: { orderType: OrderTyp
   //     setDisplayWarning("");
   //   }
   // }, [orders]);
-
-  useEffect(() => {
-    const onOnline = () => {
-      // if (loading) return;
-
-      console.log("Forcing resubscribe due to online event");
-      forceResubscribe();
-    };
-
-    const onVisibility = () => {
-      if (document.visibilityState !== "visible") return;
-      // if (loading) return;
-
-      // 2) Do nothing until initial load completed
-      if (!hasLoadedOnce.current) return;
-
-      const now = Date.now();
-      const sinceLast = now - lastVisibilityRefreshAtRef.current;
-
-      if (sinceLast < VISIBILITY_REFRESH_MIN_MS) {
-        return;
-      }
-
-      lastVisibilityRefreshAtRef.current = now;
-
-      console.log("Forcing resubscribe due to visibility change");
-      forceResubscribe();
-
-    };
-
-    window.addEventListener("online", onOnline);
-    document.addEventListener("visibilitychange", onVisibility);
-
-    return () => {
-      window.removeEventListener("online", onOnline);
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
-  }, [fetchAllOrders, forceResubscribe]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1185,8 +1140,7 @@ export function OrderOrganizer({ orderType, defaultPage }: { orderType: OrderTyp
         setOrders(allOrders);
       };
     }, 250);
-    refresh.request(true);
-    fetchOrderZero().then((orderZero) => {
+    const refreshOrderZero = () => fetchOrderZero().then((orderZero) => {
       if (cancelled) return;
       const lastUpdatedTime = orderZero?.notes ?? null;
       console.log(lastUpdatedTime);
@@ -1204,6 +1158,9 @@ export function OrderOrganizer({ orderType, defaultPage }: { orderType: OrderTyp
       // setLoading(false);
     }).catch(console.error);
 
+    refresh.request(true);
+    void refreshOrderZero();
+    let subscribed = false;
     const connection = createRealtimeStatusMonitor(setSocketState);
     const unsubscribe = subscribeToOrders((payload) => {
       if (cancelled) return;
@@ -1416,19 +1373,36 @@ export function OrderOrganizer({ orderType, defaultPage }: { orderType: OrderTyp
       }
     }, (status) => {
         if (cancelled) return;
+        subscribed = status === "SUBSCRIBED";
         connection.update(status);
-        if (status === "SUBSCRIBED") {
-          refresh.request(true);
-        }
+        refresh.setPolling(!subscribed);
+        if (subscribed) refresh.request(true);
       });
+
+    const recover = () => {
+      void reconnectOrders();
+      refresh.request(true);
+      void refreshOrderZero();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState !== "visible") return;
+      const now = Date.now();
+      if (subscribed && hasLoadedOnce.current && now - lastVisibilityRefreshAtRef.current < VISIBILITY_REFRESH_MIN_MS) return;
+      lastVisibilityRefreshAtRef.current = now;
+      recover();
+    };
+    window.addEventListener("online", recover);
+    document.addEventListener("visibilitychange", onVisibility);
 
     return () => {
       cancelled = true;
+      window.removeEventListener("online", recover);
+      document.removeEventListener("visibilitychange", onVisibility);
       connection.cancel();
       refresh.cancel();
       unsubscribe();
     };
-  }, [supabase, orderType, resubscribeToken]);
+  }, [supabase, orderType]);
 
   // useEffect(() => {
   //   const handleKeyDown = async (e: KeyboardEvent) => {

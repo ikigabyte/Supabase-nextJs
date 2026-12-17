@@ -148,6 +148,7 @@ export function NavBarElement({ onNavigate }: NavBarElementProps = {}) {
       if (nextStatus) statusByNameId.set(row.name_id, nextStatus);
       if (previousStatus !== nextStatus || oldNameId !== row.name_id) refresh.request();
     }, (status) => {
+      refresh.setPolling(status !== "SUBSCRIBED");
       if (status === "SUBSCRIBED") refresh.request(true);
     });
 

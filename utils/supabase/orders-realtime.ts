@@ -13,6 +13,7 @@ let channel: RealtimeChannel | null = null;
 let currentStatus: REALTIME_SUBSCRIBE_STATES | null = null;
 let currentError: Error | undefined;
 let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
+let retryDelay = 1000;
 let reconnecting: Promise<void> | undefined;
 
 function connect() {
@@ -28,6 +29,7 @@ function connect() {
         if (channel !== nextChannel) return;
         currentStatus = status;
         currentError = error;
+        if (status === "SUBSCRIBED") retryDelay = 1000;
         recordRealtimeDiagnostic("orders_shared", status, { message: error?.message });
         listeners.forEach((subscriber) => subscriber.onStatus(status, error));
         // Supabase retries errors/timeouts itself, but removes a closed channel.
@@ -36,7 +38,8 @@ function connect() {
           reconnectTimer = setTimeout(() => {
             reconnectTimer = undefined;
             connect();
-          }, 1000);
+          }, retryDelay);
+          retryDelay = Math.min(retryDelay * 2, 30_000);
         }
       });
   }
@@ -47,7 +50,9 @@ function connect() {
 export function reconnectOrders(): Promise<void> {
   if (reconnecting) return reconnecting;
   const client = getBrowserClient();
-  if (listeners.size === 0 || (currentStatus === "SUBSCRIBED" && client.realtime.isConnected())) {
+  // A visibility or online event can arrive before the first join reply.
+  if (listeners.size === 0 || (channel && currentStatus === null) ||
+      (currentStatus === "SUBSCRIBED" && client.realtime.isConnected())) {
     return Promise.resolve();
   }
 
@@ -81,6 +86,7 @@ export function subscribeToOrders(onChange: Listener["onChange"], onStatus: List
     if (listeners.size === 0) {
       clearTimeout(reconnectTimer);
       reconnectTimer = undefined;
+      retryDelay = 1000;
       const previousChannel = channel;
       channel = null;
       currentStatus = null;

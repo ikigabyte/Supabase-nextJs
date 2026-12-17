@@ -305,6 +305,7 @@ export type Database = {
       }
       tracking_orders: {
         Row: {
+          active: boolean
           counter: number | null
           created_at: string
           current_status: string | null
@@ -325,6 +326,7 @@ export type Database = {
           tracking_token: string
         }
         Insert: {
+          active?: boolean
           counter?: number | null
           created_at?: string
           current_status?: string | null
@@ -345,6 +347,7 @@ export type Database = {
           tracking_token?: string
         }
         Update: {
+          active?: boolean
           counter?: number | null
           created_at?: string
           current_status?: string | null

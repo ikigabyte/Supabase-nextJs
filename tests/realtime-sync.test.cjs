@@ -10,10 +10,12 @@ function clock() {
   return {
     setTimeout(fn, delay) { pending.set(++id, { fn, delay }); return id; },
     clearTimeout(key) { pending.delete(key); },
+    setInterval(fn, delay) { pending.set(++id, { fn, delay, repeat: true }); return id; },
+    clearInterval(key) { pending.delete(key); },
     get size() { return pending.size; },
     run(delay) {
-      const [key, { fn }] = [...pending.entries()].find(([, entry]) => delay === undefined || entry.delay === delay);
-      pending.delete(key);
+      const [key, { fn, repeat }] = [...pending.entries()].find(([, entry]) => delay === undefined || entry.delay === delay);
+      if (!repeat) pending.delete(key);
       return fn();
     },
   };
@@ -48,7 +50,9 @@ function effect(file, marker, globals) {
 }
 
 function refreshFactory(timer) {
-  return load('utils/coalesced-refresh.ts', timer).createCoalescedRefresh;
+  return load('utils/coalesced-refresh.ts', {
+    document: { visibilityState: 'visible' }, navigator: { onLine: true }, ...timer,
+  }).createCoalescedRefresh;
 }
 
 function statusFactory(timer) {
@@ -190,6 +194,33 @@ function ordersConnection() {
   return { ...api, timer, channels, removed, client, finishRemoval: () => finishRemoval('ok') };
 }
 
+test('an online event during the initial join does not close the channel', async () => {
+  const c = ordersConnection();
+  const states = [];
+  const stop = c.subscribeToOrders(() => {}, (status) => states.push(status));
+  await c.reconnectOrders();
+  c.channels[0].status('SUBSCRIBED');
+  assert.deepEqual(states, ['SUBSCRIBED']);
+  assert.equal(c.removed.length, 0);
+  stop();
+});
+
+test('repeated closed joins back off until recovery and stop on cleanup', () => {
+  const c = ordersConnection();
+  const stop = c.subscribeToOrders(() => {}, () => {});
+  for (const delay of [1000, 2000, 4000, 8000, 16000, 30000, 30000]) {
+    c.channels.at(-1).status('CLOSED');
+    assert.equal(c.timer.size, 1);
+    c.timer.run(delay);
+  }
+  c.channels.at(-1).status('SUBSCRIBED');
+  c.channels.at(-1).status('CLOSED');
+  c.timer.run(1000);
+  c.channels.at(-1).status('CLOSED');
+  stop();
+  assert.equal(c.timer.size, 0);
+});
+
 test('recovery replaces a failed shared channel while navigation remains subscribed', async () => {
   const c = ordersConnection();
   const page = [], nav = [], statuses = [];
@@ -246,15 +277,23 @@ test('shared subscriptions forward and replay the original connection error', ()
   stopNext(); stop();
 });
 
+function productionPage(timer, overrides) {
+  return effect('components/order-organizer.tsx', 'createRealtimeStatusMonitor(setSocketState)', {
+    createCoalescedRefresh: refreshFactory(timer), createRealtimeStatusMonitor: statusFactory(timer),
+    console: { log() {}, error() {} },
+    window: { addEventListener() {}, removeEventListener() {} },
+    document: { addEventListener() {}, removeEventListener() {}, getElementById: () => null },
+    setLoading() {}, setLastUpdatedOrderTime() {}, setSocketState() {},
+    hasLoadedOnce: { current: false }, setOrders() {}, fetchOrderZero: async () => null,
+    ...overrides,
+  });
+}
+
 test('production page handles cached CLOSED status and reconciles after reconnect', async () => {
   const timer = clock();
   let status, socket = 'UNKNOWN', fetches = 0;
-  const stop = effect('components/order-organizer.tsx', 'createRealtimeStatusMonitor(setSocketState)', {
-    createCoalescedRefresh: refreshFactory(timer), createRealtimeStatusMonitor: statusFactory(timer),
-    console: { log() {}, error() {} },
-    setLoading() {}, fetchAllOrders: async () => { fetches++; return []; },
-    hasLoadedOnce: { current: false }, setOrders() {}, fetchOrderZero: async () => null,
-    setLastUpdatedOrderTime() {}, document: { getElementById: () => null },
+  const stop = productionPage(timer, {
+    fetchAllOrders: async () => { fetches++; return []; },
     subscribeToOrders(_change, callback) { status = callback; callback('CLOSED'); return () => {}; },
     setSocketState(value) { socket = value; },
   });
@@ -266,10 +305,16 @@ test('production page handles cached CLOSED status and reconciles after reconnec
   assert.equal(socket, 'RECONNECTING');
   timer.run(5000);
   assert.equal(socket, 'ERROR');
+  status('TIMED_OUT');
+  assert.equal(timer.size, 1, 'one fallback interval despite repeated errors');
+  await timer.run(15000);
+  assert.equal(fetches, 2, 'a visible queue keeps reading while disconnected');
+  assert.equal(socket, 'ERROR', 'a snapshot does not imply a live channel');
   status('SUBSCRIBED');
   await timer.run();
   assert.equal(socket, 'OPEN');
-  assert.equal(fetches, 2, 'reconnection refreshes missed order changes');
+  assert.equal(fetches, 3, 'reconnection refreshes missed order changes');
+  assert.equal(timer.size, 0, 'no polling while live');
   stop();
 });
 
@@ -296,18 +341,15 @@ test('production indicator shows ACTIVE only after a confirmed subscription', ()
 test('production reconciliation does not restore a deleted row from an older in-flight snapshot', async () => {
   const timer = clock();
   let onChange, resolve, fetches = 0, rows = [{ name_id: 'A' }];
-  const stop = effect('components/order-organizer.tsx', 'createRealtimeStatusMonitor(setSocketState)', {
-    createCoalescedRefresh: refreshFactory(timer), createRealtimeStatusMonitor: statusFactory(timer),
-    setLoading() {}, fetchAllOrders: async () => {
+  const stop = productionPage(timer, {
+    fetchAllOrders: async () => {
       fetches++;
       if (fetches === 1) return new Promise((done) => { resolve = done; });
       return [];
     },
     hasLoadedOnce: { current: true },
     setOrders(next) { rows = typeof next === 'function' ? next(rows) : next; },
-    fetchOrderZero: async () => null, setLastUpdatedOrderTime() {},
-    document: { getElementById: () => null }, console: { log() {}, error() {} },
-    subscribeToOrders(change) { onChange = change; return () => {}; }, setSocketState() {},
+    subscribeToOrders(change) { onChange = change; return () => {}; },
     multiSelectedRows: new Map(), ignoreUpdateIds: { current: new Set() }, pendingRemovalIds: { current: new Set() },
     currentRowClicked: null, isRowHovered: false,
   });
@@ -322,30 +364,42 @@ test('production reconciliation does not restore a deleted row from an older in-
   stop();
 });
 
-test('first return to a visible production page attempts recovery', () => {
-  let visibility, recoveries = 0;
-  const stop = effect('components/order-organizer.tsx', 'const onVisibility =', {
-    window: { addEventListener() {}, removeEventListener() {} },
+test('healthy visibility refreshes are throttled but an unhealthy queue recovers on every return', async () => {
+  const timer = clock();
+  let visibility, online, status, recoveries = 0, fetches = 0;
+  const stop = productionPage(timer, {
+    window: { addEventListener(_event, callback) { online = callback; }, removeEventListener() {} },
     document: { visibilityState: 'visible', addEventListener(_event, callback) { visibility = callback; }, removeEventListener() {} },
-    hasLoadedOnce: { current: true },
+    fetchAllOrders: async () => { fetches++; return []; },
+    subscribeToOrders(_change, callback) { status = callback; callback('SUBSCRIBED'); return () => {}; },
     lastVisibilityRefreshAtRef: { current: 0 }, VISIBILITY_REFRESH_MIN_MS: 60000,
-    forceResubscribe() { recoveries++; },
+    reconnectOrders() { recoveries++; },
   });
+  await timer.run();
+  visibility();
   visibility();
   assert.equal(recoveries, 1);
+  status('CHANNEL_ERROR');
+  visibility();
+  online();
+  assert.equal(recoveries, 3);
+  await timer.run(0);
+  assert.equal(fetches, 2, 'nearby recovery signals share one refresh');
   stop();
+  assert.equal(timer.size, 0);
 });
 
 test('browser client enables worker heartbeats', () => {
   let options;
   const events = [];
   const { getBrowserClient } = load('utils/supabase/client.ts', {
-    process: { env: {} },
+    process: { env: {} }, Worker: class {},
     require: () => ({ createBrowserClient(_url, _key, config) { options = config; return { auth: { onAuthStateChange() {} } }; }, recordRealtimeDiagnostic: (...args) => events.push(args) }),
   });
   getBrowserClient();
   assert.equal(options?.realtime?.worker, true);
   assert.equal(typeof options?.realtime?.logger, 'function');
+  options.realtime.heartbeatCallback('timeout');
   options.realtime.logger('transport', 'heartbeat timeout. Attempting to re-establish connection');
   options.realtime.logger('transport', 'close', { code: 1006, reason: 'lost', wasClean: false, access_token: 'secret' });
   options.realtime.logger('receive', 'postgres_changes', { notes: 'private' });
@@ -353,13 +407,65 @@ test('browser client enables worker heartbeats', () => {
   assert.equal(events[0][0], 'heartbeat');
   assert.equal(events[0][1], 'timeout');
   assert.equal(events[1][2].code, 1006);
-  options.realtime.logger('push', 'phoenix heartbeat (1)', {});
-  options.realtime.logger('receive', 'ok phoenix phx_reply (1)', { status: 'ok' });
+  options.realtime.heartbeatCallback('sent');
+  options.realtime.heartbeatCallback('ok');
+  options.realtime.logger('transport', 'no channels remaining, scheduling disconnect');
   options.realtime.logger('transport', 'connected to wss://example.com?apikey=secret');
   options.realtime.logger('transport', undefined);
   assert.deepEqual(events.slice(2).map((entry) => entry[1]), ['sent', 'ok', 'OPEN', 'error']);
   assert.ok(!JSON.stringify(events).includes('secret'));
   assert.ok(!JSON.stringify(events).includes('private'));
+});
+
+// Exercise the installed SDK. A mock subscription callback can't detect an SDK
+// that stops retrying a rejected join or leaks a heartbeat worker on reconnect.
+test('Supabase retries a rejected join and retires the old worker on socket loss', async (t) => {
+  const { createClient } = require('@supabase/supabase-js');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let socket, workers = 0, joins = 0;
+  const originalWorker = globalThis.Worker;
+  globalThis.Worker = class {
+    postMessage() { workers++; }
+    terminate() { workers--; }
+  };
+  t.after(() => {
+    if (originalWorker === undefined) delete globalThis.Worker;
+    else globalThis.Worker = originalWorker;
+  });
+  class TestSocket {
+    constructor() { socket = this; this.readyState = 0; }
+    open() { this.readyState = 1; this.onopen(); }
+    close() { this.readyState = 3; this.onclose({ code: 1006 }); }
+    send(frame) {
+      const [join, ref, topic, event, payload] = JSON.parse(frame);
+      if (event !== 'phx_join') return;
+      const reply = ++joins === 1
+        ? { status: 'error', response: { reason: 'temporary join failure' } }
+        : { status: 'ok', response: { postgres_changes: [{ ...payload.config.postgres_changes[0], id: 1 }] } };
+      this.onmessage({ data: JSON.stringify([join, ref, topic, 'phx_reply', reply]) });
+    }
+  }
+  const client = createClient('https://queue.test', 'test', {
+    auth: { persistSession: false, autoRefreshToken: false },
+    realtime: { worker: true, transport: TestSocket },
+  });
+  const statuses = [];
+  client.channel('orders_shared')
+    .on('postgres_changes', { schema: 'public', table: 'orders', event: '*' }, () => {})
+    .subscribe((status) => statuses.push(status));
+  socket.open();
+  t.mock.timers.tick(1000);
+  assert.deepEqual(statuses, ['CHANNEL_ERROR', 'SUBSCRIBED']);
+  assert.equal(workers, 1);
+  socket.close();
+  assert.equal(workers, 0);
+  t.mock.timers.tick(1000);
+  await new Promise(setImmediate);
+  socket.open();
+  assert.deepEqual(statuses.slice(2), ['CHANNEL_ERROR', 'SUBSCRIBED']);
+  assert.equal(workers, 1);
+  await client.removeAllChannels();
+  assert.equal(workers, 0);
 });
 
 test('burst refreshes coalesce; overlapping requests never commit stale snapshots', async () => {
@@ -386,6 +492,33 @@ test('burst refreshes coalesce; overlapping requests never commit stale snapshot
   await timer.run();
   assert.equal(calls, 2);
   assert.deepEqual(commits, [2]);
+});
+
+test('fallback skips hidden or offline tabs and leaves slow reads alone', async () => {
+  const timer = clock();
+  const document = { visibilityState: 'hidden' };
+  const navigator = { onLine: true };
+  let complete, reads = 0, commits = 0;
+  const refresh = refreshFactory({ ...timer, document, navigator })(async () => {
+    reads++;
+    await new Promise((resolve) => { complete = resolve; });
+    return () => { commits++; };
+  }, 250);
+  refresh.setPolling(true);
+  timer.run(15000);
+  document.visibilityState = 'visible';
+  navigator.onLine = false;
+  timer.run(15000);
+  assert.equal(reads, 0);
+  navigator.onLine = true;
+  const running = timer.run(15000);
+  timer.run(15000);
+  assert.equal(reads, 1);
+  complete();
+  await running;
+  assert.equal(commits, 1);
+  refresh.cancel();
+  assert.equal(timer.size, 0);
 });
 
 test('direct row patches invalidate an in-flight snapshot; cancellation prevents late commits', async () => {
@@ -441,6 +574,13 @@ test('navigation skips notes-only updates and combines queue transitions into on
   onChange({ eventType: 'DELETE', old: { name_id: 'A' }, new: {} });
   await timer.run();
   assert.equal(counts.cut, 0);
+  onStatus('CHANNEL_ERROR');
+  rows = [];
+  await timer.run(15000);
+  assert.equal(counts.pack, 0, 'navigation also reconciles missed changes during a disconnect');
+  onStatus('SUBSCRIBED');
+  await timer.run(0);
+  assert.equal(timer.size, 0);
   stop();
 });
 

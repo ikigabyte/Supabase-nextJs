@@ -1,6 +1,6 @@
 # Realtime architecture and troubleshooting
 
-Source reviewed: 2026-10-14. Keep this file current when changing channels, recovery, or the connection indicator.
+Source reviewed on 2026-12-17. Keep this file current when changing channels, recovery, or the connection indicator.
 
 ## How an update reaches the page
 
@@ -9,7 +9,7 @@ Source reviewed: 2026-10-14. Keep this file current when changing channels, reco
 3. `utils/supabase/client.ts` provides one browser client per tab. Multiple channels use the same transport. Different tabs/devices have their own connections.
 4. Listeners patch local React state or request a database snapshot. The mutation's HTTP response and the WebSocket event are separate: a disconnect warning does not, by itself, mean the write failed. Check the action response and saved row before repeating a change.
 
-Ordinary order changes do not explicitly disconnect the shared channel. The production subscription effect depends on the client, queue type, and an explicit recovery token, rather than the orders array or row selection.
+The production subscription effect depends on the client and queue type. Row changes, selections, browser online events and visibility changes keep the same listener mounted.
 
 ## Channels and consumers
 
@@ -27,15 +27,16 @@ Viewer selection writes use `updateOrderViewer()` in `utils/actions.ts`: delete 
 
 ## Connection lifecycle and recovery
 
-- The browser client already enables `realtime.worker: true` to run heartbeat timers in a Web Worker. This helps with background timer throttling, but cannot prevent a browser/OS suspension or a network/service interruption.
-- The SDK retries transport/channel errors and timeouts. The application allows those retries to run without restarting a healthy socket on every error.
-- `orders_shared` is recreated after 1 second when it reports `CLOSED`. Removing the last subscriber releases it; callbacks from obsolete channels are ignored.
-- `reconnectOrders()` replaces an unhealthy shared channel, waits for its removal, coalesces simultaneous recovery requests, and leaves healthy channels alone.
-- Production pages request recovery and a new snapshot on browser `online` events. Returning to a visible tab also does so after initial data has loaded, throttled to once per 15 minutes.
+- The browser client runs heartbeats in a Web Worker where supported and uses the SDK timer elsewhere. The SDK stops the worker on socket close. OS suspension and network outages can still interrupt delivery.
+- The SDK retries transport errors, rejected joins and timeouts. A successful WebSocket upgrade alone does not confirm that a channel joined.
+- After `orders_shared` reports `CLOSED`, the application recreates it after 1 second. Consecutive closures before a successful join double the delay up to 30 seconds. A successful subscription or removal of the last listener resets the delay. Obsolete callbacks are ignored.
+- `reconnectOrders()` waits for an unhealthy channel to be removed before replacing it. Concurrent requests share the operation. It leaves healthy channels and the initial join in progress alone.
+- Production pages request recovery and fresh data on browser `online` events and when the tab becomes visible. The 15-minute visibility throttle applies only after a successful subscription and initial snapshot.
+- After an orders error, timeout or closure, the production queue and navigation counts each check for changes over HTTP every 15 seconds while visible and online. Repeated errors keep the same polling interval. A tick skips pending or in-flight reads. Successful resubscription cancels polling and requests an immediate snapshot. Leaving the page cancels its polling. These reads never retry a user action.
 - Timeline recreates a closed tracking channel after 1 second and cancels that retry when leaving/changing the view. Successful subscription requests reconciliation of missed tracking updates.
 - `utils/coalesced-refresh.ts` prevents an older in-flight snapshot from overwriting a newer event. Production initial/reconnect snapshots use this helper as well as navigation/tracking snapshots. Every successful production subscription requests a snapshot, closing the initial fetch/subscription gap.
 
-The client does not replay all missed Postgres Changes after reconnecting; snapshot queries repair the current state. The main indicator represents subscription status, not proof that every query succeeded or every row is fresh. Failed snapshot queries log `Background refresh failed:` and retry on a later refresh trigger; they do not currently have an independent retry loop. Timeline line-item snapshots and viewer state have separate synchronization paths.
+Snapshots repair changes missed during an outage. Failed snapshot queries log `Background refresh failed:` after any SDK retries. Another poll or refresh trigger can retry them. A successful snapshot leaves the indicator red if the channel is still down. A green indicator confirms the subscription and does not guarantee that the latest snapshot succeeded. Timeline line items, tracking and viewer state have separate synchronization paths and do not use the 15-second fallback.
 
 The production page also queries the special `order_id=0` row every 30 minutes and compares its notes timestamp with the page's saved value. Its “page might be out of sync” message is a separate freshness signal, not a WebSocket diagnosis. That row also controls version/maintenance banners, which can take priority over the displayed connection warning.
 
@@ -48,9 +49,9 @@ The production page also queries the special `order_id=0` row every 30 minutes a
 | Amber `CONNECTING` / `connecting` | Subscription has not yet been confirmed. |
 | Green `ACTIVE` / `live` | Orders channel subscribed; Timeline requires both its orders and tracking channels. |
 | Amber `RECONNECTING` / `reconnecting` | An error, timeout, or closure occurred less than 5 seconds ago. Live updates may be delayed. |
-| Red `DISCONNECTED` / `disconnected` | The interruption has continued for at least 5 seconds. Automatic recovery still runs; refresh if it persists. |
+| Red `DISCONNECTED` / `disconnected` | The interruption has continued for at least 5 seconds. Automatic recovery continues. Visible, online production queues and navigation counts also check for changes every 15 seconds. |
 
-Repeated failures do not extend the 5-second grace period. Recovery cancels the pending warning immediately. Production checkbox clicks during recovery still show a brief warning about delayed updates; they are not blocked. This grace period reduces alarm flicker; it does not make an interrupted connection healthy.
+Repeated failures do not extend the 5-second grace period. Recovery cancels the pending warning immediately. Production checkbox clicks during recovery remain available and show a brief warning about delayed updates. The older `REALTIME_IDLE_MS` constant in `order-organizer.tsx` is unused and has no effect on disconnect detection.
 
 ## Capture the next occurrence
 
@@ -104,36 +105,32 @@ where pubname = 'supabase_realtime'
 
 An absent table needs investigation before any publication change. Existing SELECT/RLS rules also govern delivered changes. No database, publication, policy, or service-limit changes are part of this source patch.
 
-## SDK version caveat
+## SDK and connection diagnosis
 
-The reviewed installation resolves `@supabase/supabase-js` **2.49.4** and `@supabase/ssr` **0.6.1** to Realtime **2.11.2** through pnpm's nested dependencies. A separate top-level Realtime **2.107.0** exists, but is not the implementation used by the browser client. Resolve from the importing package to verify:
+Both lockfiles now resolve `@supabase/ssr` **0.10.3**, `@supabase/supabase-js` and Realtime **2.107.0**, and `@supabase/phoenix` **0.4.5**. The SDK defaults to a 25-second heartbeat. Diagnostics use `heartbeatCallback` and retain only selected transport and worker events from the logger. To check the runtime dependency chain, resolve each package from its importer.
 
 ```sh
-node -e 'const p=require("path"); const r=require.resolve("@supabase/realtime-js/package.json",{paths:[p.dirname(require.resolve("@supabase/supabase-js/package.json"))]}); console.log(r,require(r).version)'
+node -e 'const p=require("path"); let dir=process.cwd(); for(const name of ["ssr","supabase-js","realtime-js","phoenix"]) { const entry=require.resolve("@supabase/"+name,{paths:[dir]}); console.log(entry); dir=p.dirname(entry) }'
 ```
 
-This older SDK uses a 30-second default heartbeat and retry delays of 1/2/5/10 seconds. The diagnostics parse its logger's heartbeat messages; they do not assume the newer `onHeartbeat`/`heartbeatCallback` APIs exist. Recheck this adapter after an SDK upgrade.
-
-Its native WebSocket error handler can call the logger with an undefined message. The logger now handles that safely; the previous string operations could throw inside the error callback and interrupt connection-error handling.
-
-A controlled Supabase SDK upgrade is a follow-up option if diagnostics show recurring client/worker problems. Test auth refresh, background tabs, network loss, and all three subscriptions with the dependency graph actually used by the deployment. Do not assume the top-level version describes that graph.
+The previous pnpm build used Realtime 2.11.2, while npm locked 2.107.0. In a controlled test, the older client could stay in `joining` after an initial rejection. It also left three workers active after two simulated reconnects. Simultaneous ticks triggered a false heartbeat timeout. The updated client retried the rejected join, retained one worker and stopped it on cleanup. These are reproducible failure modes. The cause of an individual production disconnect still requires the affected tab's diagnostics.
 
 ## Validation and remaining boundaries
 
 Local checks:
 
 ```sh
-node --test tests/realtime-sync.test.cjs
+node --test tests/*.test.cjs
 npx tsc --noEmit
 npm run build
 git diff --check
 ```
 
-Verified locally on 2026-10-14: all 19 regression tests passed, TypeScript passed, the production build passed, and `git diff --check` passed.
+All 27 tests, TypeScript, the local production build and the diff check passed on 2026-12-17. The SDK regression test exercises a rejected join and worker cleanup using an in-memory transport.
 
-Regression tests exercise the source connection handlers with simulated statuses/timers/queries, including brief recovery, persistent failure, warning cleanup, shared subscription recovery, closed Timeline recovery, stale snapshot protection, count coalescing, and tracking row transitions. These checks do not reproduce the production network fault.
+The Chrome checks used built Print and Cut pages with synthetic sessions, intercepted WebSockets, accelerated worker ticks and fixture data. A sustained rejected join turned red, polling reconciled a missed removal, and recovery restored the queue. Two subsequent socket drops left one worker running. Both pages and their counts agreed on a simulated move from Print to Cut. Simulated visibility and online events recovered a failed subscription without a reload.
 
-Before treating the incident as resolved, verify a deployed build with two authorized browser sessions and a designated test order: changes propagate to both; temporary offline/online recovery resynchronizes the view; a sustained outage becomes red; returning from an idle tab recovers; navigation and Timeline counts/rows agree. Viewer subscriptions currently log failures and use SDK retries, but do not independently recreate a terminally closed channel or refetch viewer state after a gap. No live reproduction or production deployment was performed during this investigation.
+A separate read-only check joined all three channels with the public client and received a heartbeat reply. Signed-in production delivery, background suspension and token rotation still require verification with authorized sessions.
 
 ## Pre-deployment browser checklist
 
@@ -144,6 +141,7 @@ Use a local/preview build containing the patch, two independent authorized brows
 | Normal changes | Change notes, assignee, and queue status in session A. Session B updates without reload. A moved order leaves the old queue and enters the new one; navbar counts settle after their existing 2-second delay. |
 | Missed updates during an outage | Interrupt session A's connection, change the test order in B, then restore A. A catches up automatically, including removals and changes that happened while disconnected. |
 | Brief and sustained interruptions | After a channel failure is detected, amber appears immediately; recovery within 5 seconds avoids a red banner. A longer failure becomes red, and recovery clears the banner and checkbox warning toast. The 5-second timer starts at failure detection, not when connectivity was physically lost. |
+| Rejected join with HTTP available | Keep the orders join failing for over 15 seconds. The visible production queue and counts catch up on the next poll and stay red until subscribed. Verify that polling stops after recovery. |
 | Overlapping changes and queries | Slow snapshot queries while B updates or removes a test row. A must not restore the removed row or revert newer data when an older request finishes. A full initial/reconnect refresh must eventually finish under realistic event traffic. |
 | Timeline and navigation | Repeat recovery in Active, Recently Shipped, and Sync Conflicts views. Switch views/routes during recovery; verify correct rows and no accumulating channels or repeated late warnings from the previous page. |
 | Idle tab and auth refresh | Background A for at least 16 minutes, make changes in B, then return. Repeat across an auth token refresh and confirm subsequent changes still arrive. |
@@ -157,8 +155,8 @@ Capture `window.stickerbeatRealtimeDiagnostics` before reloading if anything fai
 - Successful subscriptions request complete queue snapshots. Initial connection and unstable/repeated reconnects can increase database reads and briefly delay rendering large queues.
 - Snapshot invalidation favors newer events. Sustained table activity can repeatedly discard an in-flight snapshot and postpone completion of initial/catch-up loading, even when the events concern another queue.
 - Repeated terminal tracking-channel closures schedule repeated 1-second joins. Monitor channel-join/error volume if a persistent authorization or service problem causes a reconnect loop.
-- Existing gaps remain: subscription success can turn the indicator green before reconciliation succeeds; failed snapshot queries lack an independent retry loop; viewer channels lack terminal-close recreation and catch-up queries.
-- Diagnostics are lightweight and limited to 100 in-memory events, but reloads erase them and prolonged failure loops can produce many console warnings. Heartbeat parsing is coupled to the resolved SDK logger format.
+- During a sustained orders outage each visible, online queue can request four additional snapshots per minute, plus navigation counts. HTTP outages also prevent these reads. A successful subscription ends polling even if a later snapshot fails. Viewer channels lack terminal-close recreation and catch-up queries.
+- Diagnostics are limited to 100 in-memory events. Reloads erase them and prolonged failure loops can produce many console warnings.
 
 Deployment gate: both sessions must agree on saved order state after reconnection without a manual reload, and realistic event traffic must not leave initial/catch-up loading stalled. Automated checks alone do not establish those properties in a real browser.
 

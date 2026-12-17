@@ -2,6 +2,7 @@
 // invalidate its snapshot before it replaces newer state.
 export function createCoalescedRefresh(fetchSnapshot: () => Promise<() => void>, delay: number) {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let pollTimer: ReturnType<typeof setInterval> | undefined;
   let running = false;
   let cancelled = false;
   let revision = 0;
@@ -32,9 +33,23 @@ export function createCoalescedRefresh(fetchSnapshot: () => Promise<() => void>,
     invalidate() {
       revision += 1;
     },
+    setPolling(enabled: boolean) {
+      if (!enabled) {
+        clearInterval(pollTimer);
+        pollTimer = undefined;
+      } else if (!cancelled && pollTimer === undefined) {
+        pollTimer = setInterval(() => {
+          // A slow snapshot is still useful. Never invalidate it just to poll again.
+          if (!running && timer === undefined && document.visibilityState === "visible" && navigator.onLine) {
+            return run();
+          }
+        }, 15_000);
+      }
+    },
     cancel() {
       cancelled = true;
       clearTimeout(timer);
+      clearInterval(pollTimer);
     },
   };
 }
