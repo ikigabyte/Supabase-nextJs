@@ -135,7 +135,7 @@ export default async function AdminPage({
       <section id="history" className="mx-auto mb-40 flex w-[95%] flex-col gap-2 p-1 pt-10">
         <h1 className="text-3xl font-bold">History</h1>
         <p>View the most recent actions, last updated: {latestInsertedAt}</p>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button asChild variant={viewMode === "mine" ? "default" : "outline"}>
             <Link href={viewHrefFor("mine")}>View my orders</Link>
           </Button>
@@ -145,7 +145,7 @@ export default async function AdminPage({
         </div>
         <HistoryOrderLookup hash="history" />
 
-        <Table>
+        <Table className="order-table">
           <TableHeader>
             <TableRow className="h-5">
               <TableHead className="h-5 py-1 text-xs">Name ID</TableHead>
@@ -156,13 +156,13 @@ export default async function AdminPage({
           </TableHeader>
           <TableBody>
             {(historyRows ?? []).map((row) => (
-              <TableRow key={row.id} className="h-5">
-                <TableCell className="py-1 text-xs">{row.name_id ? convertToSpaces(row.name_id) : "-"}</TableCell>
-                <TableCell className="py-1 text-xs">
+              <TableRow key={row.id} className="order-card h-5">
+                <TableCell className="order-title py-1 text-xs">{row.name_id ? convertToSpaces(row.name_id) : "-"}</TableCell>
+                <TableCell data-label="User" className="py-1 text-xs">
                   {profileIdentifierById.get(row.user_id) ?? row.user_id ?? "-"}
                 </TableCell>
-                <TableCell className="py-1 text-xs">{row.production_change}</TableCell>
-                <TableCell className="py-1 text-xs">{formatTimestamp(row.inserted_at)}</TableCell>
+                <TableCell data-label="Change" className="py-1 text-xs">{row.production_change}</TableCell>
+                <TableCell data-label="Inserted at" className="py-1 text-xs">{formatTimestamp(row.inserted_at)}</TableCell>
               </TableRow>
             ))}
           </TableBody>

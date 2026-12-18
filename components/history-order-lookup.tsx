@@ -53,9 +53,9 @@ export function HistoryOrderLookup({ hash }: { hash?: string }) {
 
   return (
     <div className="flex justify-end">
-      <div className="flex w-[30%] min-w-[120px] items-center gap-2">
+      <div className="flex w-full flex-wrap items-center gap-2 sm:max-w-lg xl:w-1/3">
         <textarea
-          className="w-full h-[44px] resize-none rounded border p-2 font-mono text-sm"
+          className="h-11 w-full min-w-0 resize-none rounded border p-2 font-mono text-base min-[480px]:flex-1 sm:text-sm"
           placeholder="Search Name ID (or prefix)"
           value={orderCode}
           onChange={(e) => onChange(e.target.value)}

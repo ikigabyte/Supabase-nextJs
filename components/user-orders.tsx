@@ -76,10 +76,10 @@ export function UserOrders() {
 
   return (
     <>
-      <section className="p-2 pt-10 max-w-8xl w-[80%] flex flex-col gap-2">
-        <h1 className="font-bold text-3xl "> {user} History </h1>
+      <section className="flex w-full flex-col gap-2 p-3 pt-4 sm:w-[95%] sm:pt-10 lg:w-[80%]">
+        <h1 className="text-2xl font-bold [overflow-wrap:anywhere] sm:text-3xl"> {user} History </h1>
         <p className="text-sm text-muted-foreground">Total actions committed: {orders.length}</p>
-        <Table>
+        <Table className="order-table">
           {/* Use the same headers styling */}
           <TableHeader>
             <TableRow className="h-.5 [&>th]:py-0 text-xs">
@@ -90,10 +90,10 @@ export function UserOrders() {
           </TableHeader>
           <TableBody>
             {orders.slice((page - 1) * limit, page * limit).map((order) => (
-              <TableRow key={order.id} className="h-5 text-sm">
-                <TableCell className="text-left align-middle">{order.name_id}</TableCell>
-                <TableCell className="text-left align-middle">{order.production_change}</TableCell>
-                <TableCell className="text-left align-middle">{formatDate(order.inserted_at)}</TableCell>
+              <TableRow key={order.id} className="order-card h-5 text-sm">
+                <TableCell className="order-title text-left align-middle">{order.name_id}</TableCell>
+                <TableCell data-label="Action" className="text-left align-middle">{order.production_change}</TableCell>
+                <TableCell data-label="Date" className="text-left align-middle">{formatDate(order.inserted_at)}</TableCell>
               </TableRow>
             ))}
           </TableBody>

@@ -31,8 +31,8 @@ export default async function Login({
     redirect("/database/toprint?rush");
   }
   return (
-    <section className="h-[calc(100vh-57px)] flex justify-center items-center">
-      <Card className="mx-auto max-w-sm pb-3">
+    <section className="flex min-h-dvh w-full items-center justify-center p-3">
+      <Card className="mx-auto w-full max-w-sm pb-3 [overflow-wrap:anywhere]">
         <CardHeader>
           <CardTitle className="text-2xl text-center">Login</CardTitle>
           <CardDescription className="text-center">
@@ -40,7 +40,7 @@ export default async function Login({
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          <Form action={emailLogin} formMethod="POST" className="grid gap-4">
+          <Form action={emailLogin} formMethod="POST" className="grid gap-4 max-sm:[&_input]:text-base">
             <div className="grid gap-2">
               <Label htmlFor="email">Email</Label>
               <Input id="email" name="email" type="email" autoComplete="email" required />

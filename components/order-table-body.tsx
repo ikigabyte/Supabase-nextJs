@@ -337,7 +337,8 @@ function NoteInput({ note, onCommit, isSaving }: { note: string; onCommit: (valu
   return (
     <Textarea
       ref={inputRef}
-      className="overflow-y-hidden resize-none bg-transparent border-0 focus:bg-gray-200 text-[11px]"
+      aria-label="Order notes"
+      className="overflow-y-auto resize-none break-normal bg-transparent border-0 focus:bg-gray-200 text-[11px] max-lg:rounded max-lg:bg-white/60 max-lg:text-base"
       value={value}
       disabled={isSaving}
       rows={1}
@@ -411,6 +412,7 @@ export function OrderTableBody({
   onRealtimeDisconnectedCheckboxClick?: () => void;
   showSplitColumn?: boolean;
 }) {
+  const completionLabel = productionStatus === "cut" ? "Cut" : productionStatus === "ship" ? "Shipped" : `${productionStatus}ed`;
   const showIhdDateColumn =
     productionStatus === "cut" || productionStatus === "prepack" || productionStatus === "pack";
   // Example usage for setting userRows from data:
@@ -599,7 +601,7 @@ export function OrderTableBody({
               key={row.name_id}
               name-id={row.name_id}
               className={`
-              [&>td]:py-1 align-top max-h-[14px] text-xs whitespace-nowrap break-all border-y-2 border-white
+              order-card [&>td]:py-1 align-top max-h-[14px] text-xs whitespace-nowrap break-all border-y-2 border-white
               ${currentDay ? dayOfTheWeekColor[currentDay] : "bg-white-100"} 
                 ${isPaused ? "text-gray-500" : ""}
                 ${isHighlighted ? "bg-blue-100 hover:bg-blue-100" : ""}`}
@@ -654,7 +656,7 @@ export function OrderTableBody({
                 //     : ""
                 // }
                 className={
-                  "whitespace-normal break-all " +
+                  "order-title whitespace-normal break-all " +
                   (isSelected ? "ring-2 ring-inset ring-blue-500 " : "") +
                   (isHighlighted
                     ? "bg-blue-100 hover:bg-blue-100"
@@ -701,6 +703,7 @@ export function OrderTableBody({
                 </div>
               </TableCell>
               <TableCell
+                data-label="Shape"
                 ref={(el) => {
                   if (!cellRefs.current[i]) cellRefs.current[i] = [];
                   cellRefs.current[i][1] = el;
@@ -709,6 +712,7 @@ export function OrderTableBody({
                 {formatDisplayShape(row.shape) || "-"}
               </TableCell>
                 <TableCell
+                data-label="Quantity"
                 data-raw-quantity={row.quantity ?? ""}
                 style={{
                   backgroundColor:
@@ -722,8 +726,9 @@ export function OrderTableBody({
                 {formatDisplayQuantity(row.quantity) || "-"}
                 </TableCell>
 
-              <TableCell>{capitalizeFirstLetter(row.lamination) || "-"}</TableCell>
+              <TableCell data-label="Lamination">{capitalizeFirstLetter(row.lamination) || "-"}</TableCell>
               <TableCell
+                data-label="Material"
                 style={{
                   backgroundColor: showMaterialBackground
                     ? getMaterialBackgroundColor(row.material) || undefined
@@ -733,6 +738,7 @@ export function OrderTableBody({
                 {capitalizeFirstLetter(row.material) || "-"}
               </TableCell>
               <TableCell
+                data-label={showSplitColumn ? "Cores" : "Ink"}
                 style={{
                   backgroundColor:
                     getInkBackgroundColor(showSplitColumn ? coresDisplay : row.ink) || undefined,
@@ -741,14 +747,15 @@ export function OrderTableBody({
                 {capitalizeFirstLetter(showSplitColumn ? coresDisplay : row.ink)}
               </TableCell>
               {showSplitColumn && (
-                <TableCell className={`text-[11px] truncate`}>
+                <TableCell data-label="Split" className={`text-[11px] truncate`}>
                   {splitDisplay}
                 </TableCell>
               )}
-              <TableCell className={`text-[11px] truncate`}>
+              <TableCell data-label="Print method" className={`text-[11px] truncate`}>
                 {isSectionIgnored(row.material, "print method") ? "-" : capitalizeFirstLetter(row.print_method) || ""}
               </TableCell>
               <TableCell
+                data-label={`${productionStatus} date`}
                 className={getProductionDateClassName(productionDateStatus)}
                 onMouseEnter={(event) => {
                   if (productionStatus === "ship") {
@@ -764,7 +771,7 @@ export function OrderTableBody({
                   : convertDateToReadableDate(convertedProductionDate)}
               </TableCell>
               <TableCell
-                className=""
+                data-label={productionStatus === "ship" ? "IHD date" : "Ship date"}
                 onMouseEnter={() => {
                   if (productionStatus !== "ship") {
                     setTableCellHovered(cellRefs.current[i][1]);
@@ -782,9 +789,9 @@ export function OrderTableBody({
                   ? convertDateToReadableDate(row.ihd_date)
                   : convertDateToReadableDate(row.due_date)}
               </TableCell>
-              {showIhdDateColumn && <TableCell>{convertDateToReadableDate(row.ihd_date)}</TableCell>}
+              {showIhdDateColumn && <TableCell data-label="IHD date">{convertDateToReadableDate(row.ihd_date)}</TableCell>}
               <TableCell
-                className=""
+                data-label="Assignee"
                 data-ignore-selection="true" // <-- new
                 // onClick={(e) => {
                 //   // console.log(dragSelections.current);
@@ -803,7 +810,7 @@ export function OrderTableBody({
                           e.stopPropagation();
                           onAsigneeClick(row);
                         }}
-                        className={`h-5 rounded-full px-0 py-0 text-xs ${
+                        className={`h-5 rounded-full px-0 py-0 text-xs max-lg:h-8 max-lg:min-w-12 ${
                           isPaused
                             ? "w-8 bg-yellow-300 text-black hover:bg-yellow-300 hover:text-black"
                             : "w-8"
@@ -825,10 +832,10 @@ export function OrderTableBody({
                   </Tooltip>
                 </TooltipProvider>
               </TableCell>
-              <TableCell className={`text-[11px] truncate`}>
+              <TableCell data-label="Shipping method" className={`text-[11px] truncate`}>
                 {capitalizeFirstLetter((row.shipping_method || "").replace(/_/g, " "))}
               </TableCell>
-              <TableCell className={``}>
+              <TableCell data-label="Notes">
                 <NoteInput
                   note={row.notes ?? ""}
                   isSaving={noteSavingById[row.name_id] ?? false}
@@ -842,12 +849,14 @@ export function OrderTableBody({
                   }}
                 />
               </TableCell>
-              <TableCell>
+              <TableCell className="order-action" data-label={completionLabel}>
                 <TooltipProvider>
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <span className="inline-flex">
                         <Checkbox
+                          aria-label={`${completionLabel.toUpperCase()} – ${row.name_id}`}
+                          className="max-lg:h-7 max-lg:w-7"
                           checked={isChecked}
                           disabled={isChecked || isPaused}
                           onClick={(e) => {

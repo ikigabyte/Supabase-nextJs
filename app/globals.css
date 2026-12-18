@@ -2,6 +2,71 @@
   @tailwind components;
   @tailwind utilities;
 
+  /* Keep the same cells for order selection, copy shortcuts and mobile cards. */
+  @media not all and (min-width: 1024px) {
+    .order-table, .order-table tbody {
+      display: block;
+    }
+
+    .order-table colgroup {
+      display: none;
+    }
+
+    .order-table tbody {
+      padding: 0;
+    }
+
+    .order-table thead {
+      @apply sr-only;
+    }
+
+    .order-table tr.order-card {
+      @apply my-2 flex h-auto max-h-none flex-wrap overflow-hidden rounded-lg border border-gray-300;
+    }
+
+    .order-table tr.order-card > td {
+      @apply min-w-0 whitespace-normal break-normal px-2 py-2 text-sm;
+      overflow-wrap: anywhere;
+    }
+
+    .order-table .order-card > td:first-child:not(.order-title) {
+      @apply flex w-10 items-center justify-center;
+    }
+
+    .order-table td.order-title {
+      @apply self-center font-semibold;
+      flex: 1 0 calc(100% - 2.75rem);
+    }
+
+    .order-table td[data-label] {
+      @apply grow basis-1/3 border-t border-black/10 sm:basis-1/4;
+    }
+
+    .order-table td[data-label]::before {
+      @apply mb-1 block text-[10px] font-semibold uppercase tracking-wide text-zinc-600;
+      content: attr(data-label);
+    }
+
+    .order-table td[data-label="Assignee"], .order-table td[data-label="Status"] {
+      flex-basis: 40%;
+    }
+
+    .order-table td[data-label="Notes"], .order-table td[data-label="Completed at"] {
+      flex-basis: calc(100% - 6rem);
+    }
+
+    .order-table td.order-action {
+      @apply w-24 flex-none text-center;
+    }
+  }
+
+  @supports (field-sizing: content) {
+    .order-table textarea {
+      field-sizing: content;
+      height: auto !important;
+    }
+  }
+
   body.multi-select-mode,
   body.multi-select-mode *:not(input):not(textarea) {
     -webkit-user-select: none !important;

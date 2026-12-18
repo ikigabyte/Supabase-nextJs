@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { ClipboardCopy, Palette } from "lucide-react";
+import { ChevronLeft, ChevronRight, ChevronUp, ClipboardCopy, LayoutGrid, Palette } from "lucide-react";
 import {
   Tooltip,
   TooltipContent,
@@ -16,6 +16,7 @@ import { quantityColorFamilies } from "@/utils/quantity-colors";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
@@ -102,16 +103,18 @@ export function ButtonOrganizer({
   showQuantityColorShortcuts: boolean;
   onQuantityColorSelect: (color: string | null) => Promise<void> | void;
 }) {
-  const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [colorMenuOpen, setColorMenuOpen] = useState(false);
-  // const [rowValue, setRowValue] = useState<number>(0);
-  // const [updateCounter, setUpdateCounter] = useState<number>(0);
-
-  const handleClick = async (category: string) => {
-    setActiveCategory(category);
-    onCategoryClick(category);
+  const current = categories.findIndex((category) => category.toLowerCase() === categoryViewing.toLowerCase());
+  const categoryLabel = (category: string) => {
+    const key = category.toLowerCase();
+    const title = key === "roll" ? "ROLL-LABEL" : key === "uvink" ? "UV" : category.toUpperCase();
+    return (
+      <span>
+        {title}{" "}
+        <span className={categories.length === 3 ? "max-[480px]:block" : undefined}>({counts[category] || 0})</span>
+      </span>
+    );
   };
-  // console.log(dragSelections.current);
 
   const selectionSummary = useMemo(() => {
     let sumValue = 0;
@@ -183,18 +186,15 @@ export function ButtonOrganizer({
   ];
 
   return (
-    <div
-      className="fixed bottom-0 left-0 right-0 z-50 w-full bg-gray-300 shadow-lg"
-      py-2
-    >
+    <div className="fixed inset-x-0 bottom-0 z-30 bg-gray-500 pb-[env(safe-area-inset-bottom)] shadow-lg">
       {dragSelections.current.size > 0 && (
         <div
-          className="flex h-9 items-center border-b border-gray-300 px-3 py-1"
+          className="flex items-center border-b border-gray-300 bg-gray-300 px-1 py-1 sm:px-3"
           data-ignore-selection="true"
         >
-          <div className="ml-auto flex max-w-full items-center divide-x divide-gray-400 overflow-x-auto">
+          <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-y-1 divide-x divide-gray-400">
             {showQuantityColorShortcuts && (
-              <div className="shrink-0 border-r border-gray-400 px-3">
+              <div className="shrink-0 border-r border-gray-400 px-1 sm:px-3">
                 <TooltipProvider delayDuration={150}>
                   <DropdownMenu
                     open={colorMenuOpen}
@@ -256,24 +256,25 @@ export function ButtonOrganizer({
                 </TooltipProvider>
               </div>
             )}
-            <div className="shrink-0 whitespace-nowrap px-3 text-sm">
+            <div className="shrink-0 whitespace-nowrap px-2 text-xs sm:px-3 sm:text-sm">
               <span className="block font-semibold">
                 Total : {selectionSummary.rowValue}
               </span>
             </div>
-            <div className="shrink-0 whitespace-nowrap px-3 text-sm">
+            <div className="shrink-0 whitespace-nowrap px-2 text-xs sm:px-3 sm:text-sm">
               <span className="block font-semibold">
                 Selected : {selectionSummary.selectedCount}
               </span>
             </div>
-            <div className="shrink-0 pl-3">
+            <div className="shrink-0 pl-2 sm:pl-3">
               <Button
                 className="h-7 gap-1.5 whitespace-nowrap bg-black px-2 text-xs text-white hover:bg-black"
+                aria-label="Copy Print Data"
                 onClick={() => copyPrintData()}
               >
                 <ClipboardCopy className="h-3.5 w-3.5 shrink-0" />
-                <span>Copy Print Data</span>
-                <kbd className="rounded bg-white/15 px-1 py-0.5 font-mono text-[10px] font-medium">
+                <span className="hidden min-[430px]:inline">Copy Print Data</span>
+                <kbd className="hidden rounded bg-white/15 px-1 py-0.5 font-mono text-[10px] font-medium sm:inline">
                   ⌘ C / Ctrl C
                 </kbd>
               </Button>
@@ -282,42 +283,69 @@ export function ButtonOrganizer({
         </div>
       )}
 
-      <div className="flex h-14 w-full items-center bg-gray-500 py-2">
-        <div className="min-w-0 flex-1 px-4">
-          <div className="flex flex-nowrap items-center overflow-x-auto">
-            {categories.map((category) => {
-              const isActive =
-                activeCategory === category || categoryViewing === category;
-              const lowerCategory = category.toLowerCase();
-              const borderColor = getBorderColor(lowerCategory);
-              const backgroundColor =
-                lowerCategory === "unassigned"
-                  ? isActive
-                    ? "bg-red-800"
-                    : "bg-red-600"
-                  : isActive
-                    ? "bg-gray-600"
-                    : "bg-gray-500";
-              return (
-                <Button
+      {categories.length > 3 && (
+        <div className="mx-auto flex max-w-md items-center gap-2 p-2 lg:hidden">
+          <Button
+            size="icon"
+            className="h-11 w-11"
+            aria-label="Previous category"
+            disabled={current <= 0}
+            onClick={() => onCategoryClick(categories[current - 1])}
+          >
+            <ChevronLeft />
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                className={`min-h-11 flex-1 justify-between border-2 bg-gray-700 px-2 py-1 ${getBorderColor(categoryViewing.toLowerCase())}`}
+              >
+                <LayoutGrid />
+                <span className="text-xs font-semibold">
+                  <span className="block text-[10px] font-medium leading-3 text-gray-200">Categories</span>
+                  {categoryLabel(categoryViewing)}
+                </span>
+                <ChevronUp />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent side="top" className="grid w-[min(28rem,96vw)] grid-cols-2 gap-1 p-2">
+              {categories.map((category, index) => (
+                <DropdownMenuItem
                   key={category}
-                  className={`
-                  relative mx-1 px-3 py-2
-                  ${backgroundColor} border-2 ${borderColor}
-                `}
-                  onClick={() => handleClick(category)}
+                  aria-current={index === current ? "true" : undefined}
+                  className={`min-h-11 rounded border-l-4 text-xs font-medium aria-[current=true]:bg-gray-200 ${getBorderColor(category.toLowerCase())}`}
+                  onSelect={() => onCategoryClick(category)}
                 >
-                  {category.toLowerCase() === "roll"
-                    ? `${category.toUpperCase()}-LABEL`
-                    : lowerCategory === "uvink"
-                      ? "UV"
-                      : category.toUpperCase()}{" "}
-                  ({counts[category] || 0})
-                </Button>
-              );
-            })}
-          </div>
+                  {categoryLabel(category)}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <Button
+            size="icon"
+            className="h-11 w-11"
+            aria-label="Next category"
+            disabled={current < 0 || current === categories.length - 1}
+            onClick={() => onCategoryClick(categories[current + 1])}
+          >
+            <ChevronRight />
+          </Button>
         </div>
+      )}
+      <div className={`flex-wrap items-center justify-center gap-1 p-2 ${categories.length > 3
+        ? "hidden grid-cols-8 lg:grid min-[1440px]:flex"
+        : "mx-auto grid max-w-md auto-cols-fr grid-flow-col lg:flex lg:max-w-none"}`}>
+        {categories.map((category, index) => (
+          <Button
+            key={category}
+            aria-pressed={current === index}
+            className={`h-11 border-2 px-1 text-xs aria-pressed:ring-2 aria-pressed:ring-inset aria-pressed:ring-white lg:h-auto lg:min-h-9 lg:whitespace-normal lg:py-1 2xl:px-2 min-[1700px]:text-sm
+              ${category === "unassigned" ? "bg-red-600 aria-pressed:bg-red-800" : "bg-gray-500 aria-pressed:bg-gray-700"}
+              ${getBorderColor(category.toLowerCase())}`}
+            onClick={() => onCategoryClick(category)}
+          >
+            {categoryLabel(category)}
+          </Button>
+        ))}
       </div>
     </div>
   );

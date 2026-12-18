@@ -70,12 +70,12 @@ export default async function CompletedPage({
   };
 
   return (
-    <section className="p-1 pt-10 w-[95%] flex flex-col gap-2 mb-40 mx-auto">
+    <section className="mx-auto mb-40 flex w-full flex-col gap-2 px-3 pt-4 sm:w-[95%] sm:px-1 sm:pt-10">
       <h1 className="font-bold text-3xl">COMPLETED</h1>
       <p>Click on a row to open the corresponding Zendesk ticket.</p>
       <CompletedOrderLookup />
 
-      <Table>
+      <Table className="order-table">
         <OrderTableHeader
           tableHeaders={[
             "file name (click to view on zendesk)",

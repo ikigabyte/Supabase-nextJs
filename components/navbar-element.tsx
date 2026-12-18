@@ -8,17 +8,26 @@ import { createCoalescedRefresh } from "@/utils/coalesced-refresh";
 import { DialogSearch } from "./search-dialog";
 // import SearchResults from "@/components/searchresults";
 import type { Session } from "@supabase/supabase-js";
-import { Search } from "lucide-react";
+import { Menu, Search, X } from "lucide-react";
+import { usePathname } from "next/navigation";
+import * as Dialog from "@radix-ui/react-dialog";
+import { Button } from "./ui/button";
 
 const DELAY_BETWEEN_UPDATES = 2000;
 const ALLOWED_POSITIONS = new Set(["prepress", "printing"]);
 
-type NavBarElementProps = {
-  onNavigate?: () => void;
-};
+export function NavBarElement() {
+  const pathname = usePathname();
+  const [menuOpen, setMenuOpen] = useState(false);
 
-export function NavBarElement({ onNavigate }: NavBarElementProps = {}) {
-  // const router = useRouter();
+  useEffect(() => {
+    if (!menuOpen) return;
+    const desktop = window.matchMedia("(min-width: 1280px)");
+    const closeMenu = () => setMenuOpen(false);
+    desktop.addEventListener("change", closeMenu);
+    return () => desktop.removeEventListener("change", closeMenu);
+  }, [menuOpen]);
+
   const [counts, setCounts] = useState<{
     print: number | string;
     cut: number | string;
@@ -158,11 +167,12 @@ export function NavBarElement({ onNavigate }: NavBarElementProps = {}) {
     };
   }, [supabase, session?.user.id]);
 
-  // Open DialogSearch on Ctrl+F or Cmd+F
+  // Keep Shift+F available while the mobile navigation is closed.
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.shiftKey && e.key.toLowerCase() === "f") {
         e.preventDefault();
+        setMenuOpen(false);
         setDialogOpen(true);
       }
     };
@@ -170,53 +180,87 @@ export function NavBarElement({ onNavigate }: NavBarElementProps = {}) {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
-  return (
-    <div className="flex flex-col gap-1 text-sm font-medium lg:min-w-max lg:flex-row lg:items-center lg:gap-5 lg:text-[inherit]">
-      <Link id="to-print" href="/database/toprint?rush" onClick={onNavigate} className="whitespace-nowrap rounded px-3 py-2 hover:bg-gray-100 lg:px-0 lg:py-0 lg:hover:bg-transparent">
-        To Print ({counts.print})
-      </Link>
-      <Link id="to-cut" href="/database/tocut?regular" onClick={onNavigate} className="whitespace-nowrap rounded px-3 py-2 hover:bg-gray-100 lg:px-0 lg:py-0 lg:hover:bg-transparent">
-        To Cut ({counts.cut})
-      </Link>
-      <Link id="to-prepack" href="/database/toprepack?regular" onClick={onNavigate} className="whitespace-nowrap rounded px-3 py-2 hover:bg-gray-100 lg:px-0 lg:py-0 lg:hover:bg-transparent">
-        To Prepack ({counts.prepack})
-      </Link>
-      <Link id="to-pack" href="/database/topack?regular" onClick={onNavigate} className="whitespace-nowrap rounded px-3 py-2 hover:bg-gray-100 lg:px-0 lg:py-0 lg:hover:bg-transparent">
-        To Pack ({counts.pack})
-      </Link>
-      <Link id="to-ship" href="/database/toship?regular" onClick={onNavigate} className="whitespace-nowrap rounded px-3 py-2 hover:bg-gray-100 lg:px-0 lg:py-0 lg:hover:bg-transparent">
-        To Ship ({counts.ship})
-      </Link>
-      {canViewHistory && !isAdmin && (
-        <Link id="history" href="/database/admin#history" onClick={onNavigate} className="flex items-center gap-1 whitespace-nowrap rounded px-3 py-2 hover:bg-gray-100 lg:px-0 lg:py-0 lg:hover:bg-transparent">
-          History
-          <span className="text-red-600">NEW</span>
+  const links = [
+    { id: "to-print", href: "/database/toprint?rush", label: `To Print (${counts.print})` },
+    { id: "to-cut", href: "/database/tocut?regular", label: `To Cut (${counts.cut})` },
+    { id: "to-prepack", href: "/database/toprepack?regular", label: `To Prepack (${counts.prepack})` },
+    { id: "to-pack", href: "/database/topack?regular", label: `To Pack (${counts.pack})` },
+    { id: "to-ship", href: "/database/toship?regular", label: `To Ship (${counts.ship})` },
+    ...(canViewHistory && !isAdmin ? [{ id: "history", href: "/database/admin#history", label: "History" }] : []),
+    { id: "completed", href: "/database/completed", label: "Completed" },
+    { id: "timeline", href: "/database/timeline", label: "Timeline" },
+    ...(isAdmin ? [{ id: "admin", href: "/database/admin", label: "Admin" }] : []),
+  ];
+
+  const navigation = (
+    <>
+      {links.map(({ id, href, label }) => (
+        <Link
+          key={id}
+          id={id}
+          href={href}
+          aria-current={pathname === href.split(/[?#]/)[0] ? "page" : undefined}
+          onClick={() => setMenuOpen(false)}
+          className={`flex items-center gap-1 whitespace-nowrap rounded-md px-3 py-3 hover:bg-gray-100 aria-[current=page]:bg-gray-100 aria-[current=page]:font-semibold xl:px-1 xl:py-2 ${id === "admin" ? "text-red-900" : ""}`}
+        >
+          {label}
+          {id === "history" && <span className="text-red-600">NEW</span>}
         </Link>
-      )}
-      <Link id="completed" href="/database/completed" onClick={onNavigate} className="whitespace-nowrap rounded px-3 py-2 hover:bg-gray-100 lg:px-0 lg:py-0 lg:hover:bg-transparent">
-        Completed
-      </Link>
-      <Link id="timeline" href="/database/timeline" onClick={onNavigate} className="whitespace-nowrap rounded px-3 py-2 hover:bg-gray-100 lg:px-0 lg:py-0 lg:hover:bg-transparent">
-        Timeline
-      </Link>
-      {isAdmin && (
-        <Link id="admin" href="/database/admin" onClick={onNavigate} className="whitespace-nowrap rounded px-3 py-2 text-red-900 hover:bg-gray-100 lg:px-0 lg:py-0 lg:hover:bg-transparent">
-          Admin
-        </Link>
-      )}
-      <Link
-        href="#"
-        onClick={(event) => {
-          event.preventDefault();
+      ))}
+      <button
+        type="button"
+        onClick={() => {
+          setMenuOpen(false);
           setDialogOpen(true);
-          onNavigate?.();
         }}
-        className="flex items-center gap-1 whitespace-nowrap rounded border border-gray-200 px-3 py-2 hover:bg-gray-100 lg:px-3 lg:hover:bg-transparent"
+        className="flex items-center gap-2 whitespace-nowrap rounded-md border px-3 py-3 hover:bg-gray-100 xl:py-2"
       >
-        <Search size={14} className="cursor-pointer" />
-        <span>Search Log</span>
-      </Link>
+        <Search size={14} />
+        Search Log
+      </button>
+    </>
+  );
+
+  return (
+    <>
+      <Dialog.Root open={menuOpen} onOpenChange={setMenuOpen}>
+        <Dialog.Trigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="order-first h-10 w-10 shrink-0 xl:hidden"
+            aria-label="Open navigation menu"
+          >
+            <Menu />
+          </Button>
+        </Dialog.Trigger>
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-50 bg-black/40" />
+          <Dialog.Content
+            aria-describedby={undefined}
+            className="fixed inset-y-0 left-0 z-50 w-80 max-w-[88vw] scroll-pt-16 overflow-y-auto overscroll-contain border-r bg-white px-3 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-xl"
+          >
+            <div className="sticky top-0 mb-2 flex items-center justify-between border-b bg-white py-2 pl-3">
+              <Dialog.Title className="font-bold">SB Database</Dialog.Title>
+              <Dialog.Close asChild>
+                <Button type="button" variant="ghost" size="icon" className="h-10 w-10" aria-label="Close navigation menu">
+                  <X />
+                </Button>
+              </Dialog.Close>
+            </div>
+            <nav aria-label="Database pages" className="flex flex-col gap-1 text-sm font-medium">
+              {navigation}
+            </nav>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+      {!menuOpen && (
+        <div className="hidden min-w-0 flex-wrap items-center gap-x-2 gap-y-1 font-medium xl:flex 2xl:gap-x-3">
+          {navigation}
+        </div>
+      )}
       <DialogSearch open={dialogOpen} onOpenChange={setDialogOpen} />
-    </div>
+    </>
   );
 }

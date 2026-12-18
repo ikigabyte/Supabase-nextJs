@@ -134,7 +134,7 @@ function ProfileForm({
           />
           <Label htmlFor="affix-order-id">Affix order ID to Name ID</Label>
         </div>
-        <Table className="min-w-[700px] table-fixed">
+        <Table className="order-table table-fixed lg:min-w-[700px]">
           <TableHeader>
             <TableRow>
               <TableHead className="w-[26%]" scope="col">Name ID</TableHead>
@@ -147,8 +147,8 @@ function ProfileForm({
           </TableHeader>
           <TableBody>
             {rows.map((row, idx) => (
-              <TableRow key={idx}>
-                <TableCell>
+              <TableRow key={idx} className="max-lg:my-2 max-lg:grid max-lg:grid-cols-2 max-lg:border">
+                <TableCell data-label="Name ID" className="col-span-2">
                   <Input
                     aria-label={`Name ID for entry ${idx + 1}`}
                     placeholder="Name ID"
@@ -158,7 +158,7 @@ function ProfileForm({
                       : e.target.value)}
                   />
                 </TableCell>
-                <TableCell>
+                <TableCell data-label="Lamination">
                   <Input
                     aria-label={`Lamination for entry ${idx + 1}`}
                     placeholder="Lamination"
@@ -166,7 +166,7 @@ function ProfileForm({
                     onChange={(e) => updateRow(idx, "lamination", e.target.value)}
                   />
                 </TableCell>
-                <TableCell>
+                <TableCell data-label="Material">
                   <Input
                     aria-label={`Material for entry ${idx + 1}`}
                     placeholder="Material"
@@ -174,7 +174,7 @@ function ProfileForm({
                     onChange={(e) => updateRow(idx, "material", e.target.value)}
                   />
                 </TableCell>
-                <TableCell>
+                <TableCell data-label="Quantity">
                   <Input
                     aria-label={`Quantity for entry ${idx + 1}`}
                     placeholder="Qty"
@@ -182,7 +182,7 @@ function ProfileForm({
                     onChange={(e) => updateRow(idx, "quantity", Number(e.target.value || 0))}
                   />
                 </TableCell>
-                <TableCell>
+                <TableCell data-label="Section">
                   <Select value={String(row.orderType)} onValueChange={(value) => updateRow(idx, "orderType", Number(value))}>
                     <SelectTrigger aria-label={`Section for entry ${idx + 1}`}>
                       <SelectValue />
@@ -194,9 +194,9 @@ function ProfileForm({
                     </SelectContent>
                   </Select>
                 </TableCell>
-                <TableCell>
+                <TableCell className="col-span-2 max-lg:py-0 max-lg:text-right">
                   <Button type="button" variant="ghost" className="px-2" aria-label={`Remove entry ${idx + 1}`} onClick={() => removeRow(idx)}>
-                    ✕
+                    ✕ <span className="lg:hidden">Remove entry</span>
                   </Button>
                 </TableCell>
               </TableRow>
@@ -231,7 +231,7 @@ export function OrderInputter(props: { onSubmit: (data: any) => void }) {
       <DialogTrigger asChild>
         <Button variant="form">Create Order</Button>
       </DialogTrigger>
-      <DialogContent aria-description={undefined} className="max-h-[90vh] overflow-y-auto sm:max-w-[900px]">
+      <DialogContent aria-description={undefined} className="max-h-[90dvh] overflow-y-auto p-3 sm:max-w-[900px] sm:p-6 max-sm:[&_input]:text-base">
         <DialogHeader>
           <DialogTitle>Create Order</DialogTitle>
           <DialogDescription>

@@ -2652,16 +2652,14 @@ const handleReprintCreate = useCallback(async (nameId: string, quantity: number)
         </div>
       )}
       <div className="relative" ref={containerRef}>
-        <div className="flex flex-row items-start justify-between w-full">
-          <div className="flex-shrink-0">
-            <h1 className={`scroll-m-20 text-4xl font-extrabold tracking-tight lg:text-5xl ${textColor}`}>
-              {"To " + orderType.charAt(0).toUpperCase() + orderType.slice(1)} -{" "}
-              {selectedCategory.toLowerCase() === "uvink" ? "UV Ink" : selectedCategory.charAt(0).toUpperCase() + selectedCategory.slice(1)}
-            </h1>
-          </div>
-          <div className="w-full flex justify-end gap-2">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h1 className={`min-w-0 scroll-m-20 break-words text-2xl font-extrabold tracking-tight sm:text-4xl lg:text-5xl ${textColor}`}>
+            {"To " + orderType.charAt(0).toUpperCase() + orderType.slice(1)} -{" "}
+            {selectedCategory.toLowerCase() === "uvink" ? "UV Ink" : selectedCategory.charAt(0).toUpperCase() + selectedCategory.slice(1)}
+          </h1>
+          <div className="ml-auto flex items-center gap-2">
             <Dialog open={open} onOpenChange={setOpen}>
-              <DialogContent>
+              <DialogContent className="max-h-[90dvh] overflow-y-auto">
                 <DialogHeader>
                   <DialogTitle>Shortcuts</DialogTitle>
                   <DialogDescription className="text-base leading-7">
@@ -2699,8 +2697,6 @@ const handleReprintCreate = useCallback(async (nameId: string, quantity: number)
                 </DialogHeader>
               </DialogContent>
             </Dialog>
-          </div>
-          <div className="ml-auto flex items-center gap-2">
             <div className="max-w-xs">
               <ViewersDropdown
                 activeViewers={activeViewers}
@@ -2727,7 +2723,7 @@ const handleReprintCreate = useCallback(async (nameId: string, quantity: number)
               )}
               Force Refresh
             </Button> */}
-            <Button onClick={() => setOpen(true)}>
+            <Button size="icon" aria-label="Queue shortcuts" onClick={() => setOpen(true)}>
               <Info />
             </Button>
           </div>
@@ -2738,8 +2734,8 @@ const handleReprintCreate = useCallback(async (nameId: string, quantity: number)
             HOLD SHIFT TO MULTI SELECT ROWS
           </Button>
         </div> */}
-        <div className="mb-5 flex items-center gap-2">
-          <span className="relative h-4 w-4">
+        <div className="mb-3 flex items-center gap-2 sm:mb-5">
+          <span className="relative h-4 w-4 shrink-0">
             <span className="absolute inset-0 rounded-full" style={{ backgroundColor: realtimeIndicatorColor }} />
             <span
               className="active-pulse-ring absolute inset-0 rounded-full border-2"
@@ -2776,7 +2772,7 @@ const handleReprintCreate = useCallback(async (nameId: string, quantity: number)
                 {selectedCategory.toLowerCase() === key.split("-")[0] && (
                   <>
                     <h2 className={`font-bold text-lg ${headerColor}`}>{convertKeyToTitle(key)}</h2>
-                    <Table className="mb-5">
+                    <Table className="order-table mb-5 lg:min-w-[68rem]">
                       <OrderTableHeader tableHeaders={headers} ignoreIndex={false} ignoreAssignee={false} />
                       <OrderTableBody
                         data={group}
@@ -2855,7 +2851,7 @@ const handleReprintCreate = useCallback(async (nameId: string, quantity: number)
             style={{
               position: "fixed",
               top: mousePos.y + 10,
-              left: mousePos.x + 10,
+              left: `min(${mousePos.x + 10}px, calc(100vw - 15.5rem))`,
               pointerEvents: "none",
             }}
           >

@@ -207,17 +207,17 @@ export default function AdminUserHistory() {
   // }, [fullHistory, selectedDate]);
 
   return (
-    <div className="p-10 space-y-6">
+    <div className="space-y-6 p-3 sm:p-6 lg:p-10">
       <h1 className="text-3xl font-semibold">User History</h1>
       <div className="grid grid-cols-1 lg:grid-cols-[0.8fr_1.2fr] gap-6">
         {/* Users (Email + Role) */}
         <div className="min-w-0 overflow-x-auto border rounded">
-          <Table className="w-full table-fixed text-sm">
+          <Table className="w-full table-fixed text-xs [overflow-wrap:anywhere] sm:text-sm max-sm:[&_td]:px-1 max-sm:[&_th]:px-1">
             <TableHeader>
               <TableRow>
-                <TableHead className="w-[60%]">Email</TableHead>
-                <TableHead className="w-[18%]">Role</TableHead>
-                <TableHead className="w-[22%]">Position</TableHead>
+                <TableHead className="w-[44%] sm:w-[54%]">Email</TableHead>
+                <TableHead className="w-[26%] sm:w-[21%]">Role</TableHead>
+                <TableHead className="w-[30%] sm:w-1/4">Position</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -233,7 +233,7 @@ export default function AdminUserHistory() {
                   <TableCell className="font-mono">{u.identifier ?? "-"}</TableCell>
                   <TableCell>
                     <span
-                      className={`inline-flex items-center rounded px-2 py-0.5 text-xs ${
+                      className={`inline-flex items-center rounded px-1 py-0.5 text-xs sm:px-2 ${
                         u.role === "admin"
                           ? "bg-red-100 text-red-800"
                           : u.role === "manager"
@@ -259,9 +259,9 @@ export default function AdminUserHistory() {
         </div>
 
         {/* Activity for selected user */}
-        <div>
+        <div className="min-w-0">
           <div className="mb-3 flex flex-wrap items-center gap-3">
-            <h2 className="text-lg font-semibold mr-2">
+            <h2 className="mr-2 text-lg font-semibold [overflow-wrap:anywhere]">
               {active ? `Activity • ${active.identifier ?? "-"}` : "Select a user to view activity"}
             </h2>
           </div>
@@ -309,7 +309,7 @@ export default function AdminUserHistory() {
                 {loadingHistory ? (
                   <div className="p-4 text-sm text-muted-foreground">Loading history…</div>
                 ) : (
-                  <Table className="min-w-[760px]">
+                  <Table className="text-xs [overflow-wrap:anywhere] sm:text-sm lg:min-w-[760px]">
                     <TableHeader>
                       <TableRow>
                         <TableHead>Time</TableHead>
@@ -320,7 +320,7 @@ export default function AdminUserHistory() {
                     <TableBody>
                       {history.map((h) => (
                         <TableRow key={h.id}>
-                          <TableCell className="whitespace-nowrap">
+                          <TableCell className="lg:whitespace-nowrap">
                             {new Date(h.inserted_at).toLocaleString()}
                           </TableCell>
                           <TableCell className="font-mono">

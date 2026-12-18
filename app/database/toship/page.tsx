@@ -26,10 +26,8 @@ export default async function ToShipPage() {
   //   console.log(`Category clicked: ${category}`);
   // };
   return (
-    <div className="w-full overflow-x-auto">
-      <section className="p-1 pt-10 w-[98%] flex flex-col gap-2 mb-40 mx-auto">
-        <OrderOrganizer orderType="ship" defaultPage="regular" />
-      </section>
-    </div>
+    <section className="mx-auto mb-40 w-full px-3 pt-4 sm:w-[98%] sm:px-1 sm:pt-6 lg:pt-10">
+      <OrderOrganizer orderType="ship" defaultPage="regular" />
+    </section>
   );
 }

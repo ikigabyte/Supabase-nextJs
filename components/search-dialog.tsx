@@ -116,7 +116,7 @@ export function DialogSearch({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent aria-description={undefined} className="sm:max-w-xl max-w-lg">
+      <DialogContent aria-description={undefined} className="max-h-[90dvh] w-[calc(100%-1rem)] max-w-lg overflow-y-auto rounded-lg p-4 sm:max-w-xl sm:p-6">
         <DialogHeader>
           <DialogTitle>Search Orders</DialogTitle>
         </DialogHeader>
@@ -124,7 +124,7 @@ export function DialogSearch({
         <div className="relative">
           <Input
             placeholder="Insert Order Id Here (Ex: 103320)"
-            className="pl-10 rounded-md text-xs"
+            className="rounded-md pl-10 text-base sm:text-xs"
             value={orderId}
             onChange={(e) => setOrderId(e.target.value)}
             onKeyDown={(e) => {
@@ -156,19 +156,19 @@ export function DialogSearch({
         </Button>
 
         {/* Results inside the dialog */}
-        <div className="mt-3">
+        <div className="mt-3 min-w-0 [overflow-wrap:anywhere]">
           {!hasSearched ? null : loading ? (
             <p className="text-sm text-gray-500">Searching...</p>
           ) : !orders || orders.length === 0 ? (
             <p className="text-sm text-gray-500">No orders found for "{orderId.trim()}".</p>
           ) : (
-            <Table>
+            <Table className="max-sm:table-fixed max-sm:[&_td]:px-1 max-sm:[&_th]:px-1">
               <TableHeader>
                 <TableRow className="h-.5 [&>th]:py-0 text-xs">
-                  <TableHead className="w-[60%] border-r border-gray-200">Name ID</TableHead>
+                  <TableHead className="w-[46%] border-r border-gray-200 sm:w-[60%]">Name ID</TableHead>
                   {/* <TableHead className="w-[20%]">Material</TableHead> */}
-                  <TableHead className="w-[20%] border-r border-gray-200">Production Status</TableHead>
-                  <TableHead className="w-[20%]">Category</TableHead>
+                  <TableHead className="w-[23%] border-r border-gray-200 sm:w-[20%]"><span className="hidden sm:inline">Production </span>Status</TableHead>
+                  <TableHead className="sm:w-[20%]">Category</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>

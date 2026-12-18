@@ -5,7 +5,6 @@ import Link from "next/link";
 import Form from "next/form";
 import { usePathname } from "next/navigation";
 import type { Session } from "@supabase/supabase-js";
-import { Menu, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { signOut } from "@/app/database/login/actions";
@@ -58,7 +57,6 @@ export default function Header() {
   const [profileCheckedPathname, setProfileCheckedPathname] = useState<string | null>(null);
   const [versionCheckedPathname, setVersionCheckedPathname] = useState<string | null>(null);
   const [updatesOpen, setUpdatesOpen] = useState(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // const { data, error } = await supabase.from("profiles").select("id, identifier, color, role, position");supabase
   // const { data: ordersData, error: ordersError } = await supabase
@@ -244,68 +242,28 @@ export default function Header() {
 
   return (
     <header className="z-50 w-full border-b border-border bg-white supports-[backdrop-filter]:bg-background/60">
-      <div className="flex h-14 w-full min-w-0 items-center gap-2 px-2 text-[10px] sm:px-4 sm:text-[11px] md:px-7 md:text-xs">
-        {session && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 shrink-0 xl:hidden"
-            aria-label="Open navigation menu"
-            aria-expanded={mobileMenuOpen}
-            onClick={() => setMobileMenuOpen(true)}
-          >
-            <Menu className="h-4 w-4" />
-          </Button>
-        )}
-        <nav className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
+      <div className="flex min-h-14 w-full items-center gap-2 px-2 py-1 text-xs sm:px-4 md:gap-4 2xl:px-7">
+        <nav className="flex min-w-0 flex-1 items-center gap-1 sm:gap-3" aria-label="Database">
           <button
             type="button"
-            className="mr-1 flex shrink-0 items-center gap-1 rounded-sm sm:mr-2 sm:gap-2"
+            className="flex min-w-0 items-center gap-1 rounded-sm sm:gap-2 xl:shrink-0"
             aria-label="View latest SB Database updates"
             onClick={openLatestUpdates}
           >
             <img src="/images/stickerbeat-logo.png" alt="Stickerbeat Logo" className="h-7 w-7 md:h-8 md:w-8" />
-            <p className="whitespace-nowrap text-[inherit] font-bold">
-              SB Database{databaseVersion ? ` ${databaseVersion}` : ""}
-            </p>
+            <span className="truncate font-bold">
+              SB Database{databaseVersion && <span className="hidden min-[360px]:inline"> {databaseVersion}</span>}
+            </span>
           </button>
-          <div
-            className={`${
-              mobileMenuOpen ? "fixed inset-0 z-50 block xl:static xl:inset-auto" : "hidden"
-            } xl:block xl:min-w-0 xl:flex-1 xl:overflow-hidden`}
-          >
-            <button
-              type="button"
-              className="fixed inset-0 bg-black/40 xl:hidden"
-              aria-label="Close navigation menu"
-              onClick={() => setMobileMenuOpen(false)}
-            />
-            <div className="fixed bottom-0 left-0 top-0 z-10 w-72 max-w-[85vw] border-r border-border bg-white p-4 shadow-xl xl:static xl:w-auto xl:max-w-none xl:border-r-0 xl:bg-transparent xl:p-0 xl:shadow-none">
-              <div className="mb-4 flex items-center justify-between xl:hidden">
-                <span className="text-sm font-bold">SB Database</span>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="h-8 w-8"
-                  aria-label="Close navigation menu"
-                  onClick={() => setMobileMenuOpen(false)}
-                >
-                  <X className="h-4 w-4" />
-                </Button>
-              </div>
-              {session ? <NavBarElement onNavigate={() => setMobileMenuOpen(false)} /> : <Link href="/database/login" />}
-            </div>
-          </div>
+          {session && <NavBarElement />}
         </nav>
 
-        <div className="relative z-10 ml-auto flex shrink-0 items-center gap-2 bg-white pl-2 sm:gap-3">
+        <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
           {session ? (
             <>
               <div className="flex items-center gap-2">
                 {(emailUsername || profileLabel) && (
-                  <div className="max-w-24 truncate text-right leading-tight sm:max-w-32">
+                  <div className="hidden max-w-32 truncate text-right leading-tight sm:block">
                     {emailUsername && (
                       <p className="truncate text-[10px] font-semibold normal-case sm:text-[11px]">
                         {emailUsername}
@@ -318,13 +276,13 @@ export default function Header() {
                     )}
                   </div>
                 )}
-                <Button asChild className="h-8 w-8 rounded-full" style={{ backgroundColor: userBackgroundColor }}>
-                  <Link href="/database/user">{userInitials}</Link>
+                <Button asChild className="h-9 w-9 rounded-full px-0 sm:h-8 sm:w-8" style={{ backgroundColor: userBackgroundColor }}>
+                  <Link href="/database/user" aria-label={`Profile for ${emailUsername}`}>{userInitials}</Link>
                 </Button>
               </div>
 
               <Form action={signOut} formMethod="POST" className="flex items-center gap-2">
-                <Button type="submit" size="sm" className="px-2 text-[10px] sm:px-3 sm:text-xs">
+                <Button type="submit" size="sm" className="h-9 px-2 sm:h-8 sm:px-3">
                   Sign Out
                 </Button>
               </Form>
@@ -337,9 +295,9 @@ export default function Header() {
         </div>
       </div>
       <Dialog open={updatesOpen} onOpenChange={setUpdatesOpen}>
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto [overflow-wrap:anywhere] sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>Latest SB Database Updates{databaseVersion ? ` — ${databaseVersion}` : ""}</DialogTitle>
+            <DialogTitle className="pr-5">Latest SB Database Updates{databaseVersion ? ` — ${databaseVersion}` : ""}</DialogTitle>
             <DialogDescription className="whitespace-pre-wrap text-sm text-foreground">
               {updateNotes?.trim() || "No update notes have been added yet."}
             </DialogDescription>

@@ -86,9 +86,9 @@ export function OrderViewer({
       const rowRect = anchorEl.getBoundingClientRect();
       const fileNameCell = anchorEl.querySelectorAll("td")[1];
       const fileNameRect = fileNameCell?.getBoundingClientRect() ?? rowRect;
-      const toolbarRect = toolbarRef.current?.getBoundingClientRect();
-      const toolbarHeight = toolbarRect?.height ?? 224;
-      const toolbarWidth = toolbarRect?.width ?? 256;
+      // Measure the full menu even while the opening animation scales it.
+      const toolbarHeight = toolbarRef.current?.offsetHeight ?? 224;
+      const toolbarWidth = toolbarRef.current?.offsetWidth ?? 256;
       const viewportPadding = 8;
       const gap = 8;
 
@@ -96,7 +96,7 @@ export function OrderViewer({
       const top =
         belowRow + toolbarHeight <= window.innerHeight - viewportPadding
           ? belowRow
-          : Math.max(viewportPadding, rowRect.top - toolbarHeight - gap);
+          : Math.max(viewportPadding, Math.min(rowRect.top - gap, window.innerHeight - viewportPadding) - toolbarHeight);
       const left = Math.min(
         Math.max(fileNameRect.right - toolbarWidth, viewportPadding),
         window.innerWidth - toolbarWidth - viewportPadding,
@@ -139,7 +139,7 @@ export function OrderViewer({
         className="
       fixed z-50
       origin-top-right animate-in zoom-in-0 duration-150
-      w-64 rounded-md border-2 border-gray-400 bg-white p-1.5
+      max-h-[calc(100dvh-1rem)] w-64 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-md border-2 border-gray-400 bg-white p-1.5
       text-gray-800 shadow-lg
       "
         style={{

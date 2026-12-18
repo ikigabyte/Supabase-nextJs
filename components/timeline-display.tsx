@@ -703,7 +703,7 @@ function TimelineNoteInput({
   return (
     <Textarea
       ref={inputRef}
-      className="min-h-0 resize-none overflow-y-hidden border-0 bg-transparent px-0 py-0 text-[11px] font-semibold focus:bg-gray-200"
+      className="min-h-0 resize-none overflow-y-auto border-0 bg-transparent px-0 py-0 text-[11px] font-semibold focus:bg-gray-200 max-lg:rounded max-lg:bg-white/70 max-lg:p-1 max-lg:text-base"
       value={value}
       disabled={isSaving}
       rows={1}
@@ -2037,7 +2037,7 @@ export function TimelineOrders() {
                         </p>
                       </div>
 
-                      <div className="grid grid-cols-2 gap-x-5 gap-y-3 p-4 text-sm md:grid-cols-4">
+                      <div className="grid grid-cols-2 gap-x-5 gap-y-3 p-4 text-sm [overflow-wrap:anywhere] md:grid-cols-4">
                         <div>
                           <div className="text-xs font-semibold uppercase text-muted-foreground">
                             Due
@@ -2194,12 +2194,12 @@ export function TimelineOrders() {
     orders: TimelineOrder[],
     emptyMessage: string,
   ) => (
-    <section className="flex flex-col gap-2 last:pb-10">
+    <section className="flex flex-col gap-2 last:pb-36">
       <h2 className="font-bold text-lg">
         {title} ({orders.length})
       </h2>
       <div className="w-full overflow-x-auto">
-        <Table className="mb-5 w-full min-w-[1056px] table-fixed">
+        <Table className="order-table mb-2 w-full table-fixed lg:mb-5 lg:min-w-[1056px]">
           <colgroup>
             {TIMELINE_COLUMNS.map((column) => (
               <col
@@ -2228,7 +2228,7 @@ export function TimelineOrders() {
               >
                 <TableCell
                   colSpan={HEADER_COLS}
-                  className="px-3 py-2 text-xs font-medium text-muted-foreground"
+                  className="px-3 py-2 text-xs font-medium text-muted-foreground max-lg:whitespace-normal"
                 >
                   {emptyMessage}
                 </TableCell>
@@ -2315,7 +2315,7 @@ export function TimelineOrders() {
                   <TableRow
                     datatype="data"
                     data-order-id={orderIdNum}
-                    className={`${TIMELINE_ROW_CLASS} ${dueDateRowClass} h-6 ${
+                    className={`order-card ${TIMELINE_ROW_CLASS} ${dueDateRowClass} h-6 ${
                       isSelected ? "bg-blue-100 hover:bg-blue-100" : ""
                     } ${isCompleted ? "text-gray-500" : ""}`}
                   >
@@ -2327,7 +2327,7 @@ export function TimelineOrders() {
                         size="icon"
                         disabled={!hasCreatives}
                         aria-label={`${isOpen ? "Hide" : "Show"} creatives for order ${orderIdNum || "Not found in log"}`}
-                        className={`h-6 w-6 p-0 hover:bg-white/40 disabled:cursor-not-allowed disabled:opacity-40 ${
+                        className={`h-6 w-6 p-0 max-lg:h-8 max-lg:w-8 hover:bg-white/40 disabled:cursor-not-allowed disabled:opacity-40 ${
                           isCompleted ? "text-gray-500" : "text-black"
                         }`}
                         onClick={(event) => {
@@ -2345,7 +2345,7 @@ export function TimelineOrders() {
                       </Button>
                     </TableCell>
                     <TableCell
-                      className={`${TIMELINE_PRIORITY_CELL_CLASS} ${orderNumberCellBackground ? "text-white" : ""}`}
+                      className={`order-title ${TIMELINE_PRIORITY_CELL_CLASS} ${orderNumberCellBackground ? "text-white" : ""}`}
                       style={{ background: orderNumberCellBackground }}
                     >
                       {orderIdNum ? (
@@ -2358,7 +2358,7 @@ export function TimelineOrders() {
                                   type="button"
                                   variant="ghost"
                                   size="sm"
-                                  className={`flex h-6 max-w-full items-center gap-1 px-2 text-xs font-bold ${
+                                  className={`flex h-6 max-w-full items-center gap-1 px-2 text-xs font-bold max-lg:h-9 max-lg:text-sm ${
                                     orderNumberCellBackground
                                       ? "text-white hover:bg-black/10"
                                       : "hover:bg-white/50"
@@ -2400,29 +2400,30 @@ export function TimelineOrders() {
                         <span>—</span>
                       )}
                     </TableCell>
-                    <TableCell className={TIMELINE_PRIORITY_CELL_CLASS}>
+                    <TableCell data-label="Due" className={TIMELINE_PRIORITY_CELL_CLASS}>
                       {formatTimelineMonthDay(order.ship_date)}
                     </TableCell>
-                    <TableCell className={TIMELINE_PRIORITY_CELL_CLASS}>
+                    <TableCell data-label="IHD" className={TIMELINE_PRIORITY_CELL_CLASS}>
                       {formatTimelineMonthDay(order.ihd_date)}
                     </TableCell>
-                    <TableCell className={TIMELINE_CELL_CLASS}>
+                    <TableCell data-label="Shipping" className={TIMELINE_CELL_CLASS}>
                       {formatTimelineItemValue(
                         order.shipping_method ?? undefined,
                       )}
                     </TableCell>
-                    <TableCell className={TIMELINE_CELL_CLASS}>
+                    <TableCell data-label="Creatives" className={TIMELINE_CELL_CLASS}>
                       {creativeSummary}
                     </TableCell>
-                    <TableCell className={TIMELINE_CELL_CLASS}>
+                    <TableCell data-label="Total qty" className={TIMELINE_CELL_CLASS}>
                       {quantitySummary}
                     </TableCell>
 
                     <TableCell
+                      data-label="Status"
                       className={`${TIMELINE_CELL_CLASS} ${getTimelineProductionWarningClassName(productionWarning)}`}
                       style={{ background: statusCellBackground }}
                     >
-                      <span className="flex w-full items-center gap-1">
+                      <span className="flex w-full items-center gap-1 max-lg:flex-wrap">
                         <span>{statusSummary}</span>
                         {hasProductionWarning && (
                           <HoverCard>
@@ -2456,28 +2457,31 @@ export function TimelineOrders() {
                         )}
                       </span>
                     </TableCell>
-                    <TableCell className={TIMELINE_CELL_CLASS}>
+                    <TableCell data-label="Material" className={TIMELINE_CELL_CLASS}>
                       {materialSummary}
                     </TableCell>
 
                     <TableCell
+                      data-label="Notes"
                       className={TIMELINE_NOTES_CELL_CLASS}
                       title={notesSummary}
                     >
                       {notesSummary}
                     </TableCell>
                     <TableCell
-                      className="px-1 py-1 text-center align-middle"
+                      data-label="Shipped"
+                      className="order-action px-1 py-1 text-center align-middle"
                       data-ignore-selection="true"
                     >
                       {isCompleted ? (
-                        <span className="text-xs font-semibold whitespace-nowrap">
+                        <span className="text-xs font-semibold lg:whitespace-nowrap">
                           {isShipped
                             ? formatTimelineShippedStamp(order.shipped_stamp)
                             : "-"}
                         </span>
                       ) : (
                         <Checkbox
+                          className="max-lg:h-7 max-lg:w-7"
                           checked={false}
                           disabled={isThisOrderShipping}
                           aria-label={`Mark order ${orderIdNum || "unknown"} as shipped`}
@@ -2508,27 +2512,28 @@ export function TimelineOrders() {
                       return (
                         <TableRow
                           key={`${orderIdNum}-${item.itemIndex ?? index}-${item.FileName ?? item.Title ?? "creative"}`}
-                          className={`${TIMELINE_ROW_CLASS} bg-gray-50 hover:bg-gray-50 h-6`}
+                          className={`order-card ${TIMELINE_ROW_CLASS} bg-gray-50 hover:bg-gray-50 h-6`}
                         >
                           <TableCell className="px-1 py-1 align-middle whitespace-nowrap" />
                           <TableCell
-                            className={`${TIMELINE_PRIORITY_CELL_CLASS} ${orderNumberCellBackground ? "text-white" : ""}`}
+                            className={`order-title ${TIMELINE_PRIORITY_CELL_CLASS} ${orderNumberCellBackground ? "text-white" : ""}`}
                             style={{ background: orderNumberCellBackground }}
                           >
                             <span>{orderIdNum || "—"}</span>
                           </TableCell>
-                          <TableCell className={TIMELINE_PRIORITY_CELL_CLASS}>
+                          <TableCell data-label="Due" className={TIMELINE_PRIORITY_CELL_CLASS}>
                             {formatTimelineMonthDay(order.ship_date)}
                           </TableCell>
-                          <TableCell className={TIMELINE_PRIORITY_CELL_CLASS}>
+                          <TableCell data-label="IHD" className={TIMELINE_PRIORITY_CELL_CLASS}>
                             {formatTimelineMonthDay(order.ihd_date)}
                           </TableCell>
-                          <TableCell className={TIMELINE_CELL_CLASS}>
+                          <TableCell data-label="Shipping" className={TIMELINE_CELL_CLASS}>
                             {formatTimelineItemValue(
                               order.shipping_method ?? undefined,
                             )}
                           </TableCell>
                           <TableCell
+                            data-label="Creative"
                             className={TIMELINE_CELL_CLASS}
                             title={creativeName}
                           >
@@ -2541,7 +2546,7 @@ export function TimelineOrders() {
                                       type="button"
                                       variant="ghost"
                                       size="sm"
-                                      className="flex h-6 max-w-full items-center gap-1 px-2 text-xs font-semibold hover:bg-white/50"
+                                      className="flex h-6 max-w-full items-center gap-1 px-2 text-xs font-semibold hover:bg-white/50 max-lg:h-auto max-lg:px-0"
                                       aria-label={`View ${creativeName} in Database`}
                                       onClick={(event) => {
                                         event.preventDefault();
@@ -2552,7 +2557,7 @@ export function TimelineOrders() {
                                         );
                                       }}
                                     >
-                                      <span className="truncate">
+                                      <span className="truncate max-lg:whitespace-normal">
                                         {formatCreativeName(
                                           item.FileName,
                                           item.Title,
@@ -2573,21 +2578,23 @@ export function TimelineOrders() {
                               "-"
                             )}
                           </TableCell>
-                          <TableCell className={TIMELINE_CELL_CLASS}>
+                          <TableCell data-label="Quantity" className={TIMELINE_CELL_CLASS}>
                             {formatDisplayQuantity(item.Quantity)}
                           </TableCell>
                           <TableCell
+                            data-label="Status"
                             className={TIMELINE_CELL_CLASS}
                             title={item.Status ?? "-"}
                             style={{ background: statusCellBackground }}
                           >
                             {formatTimelineItemValue(item.Status)}
                           </TableCell>
-                          <TableCell className={TIMELINE_CELL_CLASS}>
+                          <TableCell data-label="Material" className={TIMELINE_CELL_CLASS}>
                             {formatTimelineItemValue(item.Material)}
                           </TableCell>
 
                           <TableCell
+                            data-label="Notes"
                             className={TIMELINE_NOTES_CELL_CLASS}
                             title={itemNotes || "-"}
                             data-ignore-selection="true"
@@ -2607,7 +2614,7 @@ export function TimelineOrders() {
                               itemNotes || "-"
                             )}
                           </TableCell>
-                          <TableCell className="px-1 py-1 align-middle" />
+                          <TableCell className="hidden px-1 py-1 align-middle lg:table-cell" />
                         </TableRow>
                       );
                     })}
@@ -2637,7 +2644,7 @@ export function TimelineOrders() {
   return (
     <>
       {displayWarning !== "" && (
-        <div className="fixed left-0 right-0 top-0 z-[100]">
+        <div className="fixed left-0 right-0 top-0 z-40">
           <div className="bg-red-900 p-2 text-center font-bold text-white">
             {displayWarning}
           </div>
@@ -2684,7 +2691,7 @@ export function TimelineOrders() {
         </DialogContent>
       </Dialog>
 
-      <section className="p-2 pt-10 w-[96%] max-w-none flex flex-col gap-2">
+      <section className="flex w-full flex-col gap-2 px-3 pt-4 sm:w-[96%] sm:px-2 sm:pt-6 lg:pt-10">
         <div className="flex items-center gap-2 text-sm font-medium text-zinc-700">
           <span
             className="h-2 w-2 rounded-full"
@@ -2694,12 +2701,12 @@ export function TimelineOrders() {
             Realtime status: {realtimeStatusText}
           </span>
         </div>
-        <h1 className="font-bold text-5xl">
+        <h1 className="text-3xl font-bold sm:text-4xl lg:text-5xl">
           {timelineDisplayMode === "list" ? "Daily List" : "Timeline View"}
         </h1>
-        <div className="flex w-full flex-wrap items-center gap-4 border-b pb-2 text-sm text-muted-foreground">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative w-52 max-w-full">
+        <div className="flex w-full flex-wrap items-center gap-2 border-b pb-2 text-sm text-muted-foreground sm:gap-4">
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 max-sm:w-full">
+            <div className="relative w-full sm:w-52">
               <Search
                 className="pointer-events-none absolute left-0 top-1/2 h-4 w-4 -translate-y-1/2"
                 aria-hidden="true"
@@ -2710,7 +2717,7 @@ export function TimelineOrders() {
                 onChange={(event) => setSearchQuery(event.target.value)}
                 placeholder="Search order #"
                 aria-label="Search orders"
-                className="h-8 border-0 border-b px-0 pl-6 shadow-none"
+                className="h-10 border-0 border-b px-0 pl-6 text-base shadow-none sm:h-8 sm:text-sm"
               />
             </div>
             {isSearching && (
@@ -2718,16 +2725,16 @@ export function TimelineOrders() {
                 type="button"
                 variant="destructive"
                 size="sm"
-                className="h-8 gap-2"
+                className="h-8 max-w-full gap-2"
                 onClick={() => setSearchQuery("")}
               >
-                {searchResultLabel}
+                <span className="truncate">{searchResultLabel}</span>
                 <X className="h-4 w-4" aria-hidden="true" />
                 <span className="sr-only">Clear search</span>
               </Button>
             )}
           </div>
-          <div className="order-3 flex flex-wrap items-center gap-5">
+          <div className="order-3 flex flex-wrap items-center gap-2 empty:hidden max-sm:w-full sm:gap-5">
             {timelineDisplayMode === "list" ? (
               timelineView !== "shipped" &&
               !isSearching && (
@@ -2753,12 +2760,12 @@ export function TimelineOrders() {
                       </Button>
                     </PopoverTrigger>
                     <PopoverContent
-                      className="w-auto p-0"
+                      className="max-h-[var(--radix-popover-content-available-height)] w-auto overflow-y-auto p-0"
                       align="start"
                       data-ignore-selection="true"
                     >
                       <Calendar
-                        className="[--cell-size:2.75rem]"
+                        className="[--cell-size:min(2.75rem,12vw)]"
                         mode="single"
                         selected={pendingSelectedDate}
                         onSelect={(date) =>
@@ -2815,7 +2822,7 @@ export function TimelineOrders() {
                 >
                   Previous
                 </Button>
-                <p className="min-w-44 text-center text-sm font-semibold text-foreground">
+                <p className="flex-1 text-center text-sm font-semibold text-foreground sm:min-w-44">
                   {format(timelineMonthStart, "MMMM yyyy")}
                 </p>
                 <Button
@@ -2831,7 +2838,7 @@ export function TimelineOrders() {
               </>
             )}
           </div>
-          <div className="ml-auto flex flex-wrap items-center gap-5">
+          <div className="ml-auto flex flex-wrap items-center gap-2 max-sm:w-full sm:gap-5">
             {timelineView !== "shipped" && (
               <Button
                 type="button"
@@ -2853,7 +2860,7 @@ export function TimelineOrders() {
                 if (value === "shipped") setTimelineDisplayMode("list");
               }}
             >
-              <SelectTrigger className="h-8 w-44 border-0 px-0 text-sm font-medium text-foreground shadow-none">
+              <SelectTrigger className="h-8 min-w-0 flex-1 border-0 px-0 text-sm font-medium text-foreground shadow-none sm:w-44 sm:flex-none">
                 <SelectValue placeholder="View" />
               </SelectTrigger>
               <SelectContent>
@@ -2915,16 +2922,16 @@ export function TimelineOrders() {
       </section>
       {timelineDisplayMode === "list" && selectedTimelineOrderIds.size > 0 && (
         <div
-          className="fixed bottom-0 left-0 right-0 z-50 w-full bg-gray-200 shadow-lg"
+          className="fixed inset-x-0 bottom-0 z-30 bg-gray-200 pb-[env(safe-area-inset-bottom)] shadow-lg"
           data-ignore-selection="true"
         >
-          <div className="flex h-14 w-full items-center gap-3 px-4">
+          <div className="flex min-h-14 w-full flex-wrap items-center gap-2 px-2 py-2 sm:gap-3 sm:px-4">
             <div className="min-w-0 flex-1 text-sm">
               <span className="block font-semibold">
                 Selected: {selectedTimelineOrderIds.size}
               </span>
             </div>
-            <div className="flex shrink-0 items-center gap-1">
+            <div className="flex shrink-0 items-center gap-1 max-sm:order-last max-sm:w-full max-sm:justify-center">
               {STATUS_COLOR_OPTIONS.map((color) => (
                 <Button
                   key={color.value}
