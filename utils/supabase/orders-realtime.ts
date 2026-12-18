@@ -51,8 +51,14 @@ export function reconnectOrders(): Promise<void> {
   if (reconnecting) return reconnecting;
   const client = getBrowserClient();
   // A visibility or online event can arrive before the first join reply.
-  if (listeners.size === 0 || (channel && currentStatus === null) ||
+  if (listeners.size === 0 || channel?.state === "joining" || (channel && currentStatus === null) ||
       (currentStatus === "SUBSCRIBED" && client.realtime.isConnected())) {
+    return Promise.resolve();
+  }
+  // The viewer listener can already be reopening this tab's shared socket.
+  // Supabase rejoins errored channels on open, so replacing one here queues a second join.
+  if (channel?.state === "errored" && !client.realtime.isConnected()) {
+    client.realtime.connect();
     return Promise.resolve();
   }
 

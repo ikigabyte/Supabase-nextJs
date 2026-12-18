@@ -1,6 +1,6 @@
 # Realtime architecture and troubleshooting
 
-Source reviewed on 2026-12-17. Keep this file current when changing channels, recovery, or the connection indicator.
+Source reviewed on 2026-12-18. Keep this file current when changing channels, recovery, or the connection indicator.
 
 ## How an update reaches the page
 
@@ -30,13 +30,15 @@ Viewer selection writes use `updateOrderViewer()` in `utils/actions.ts`: delete 
 - The browser client runs heartbeats in a Web Worker where supported and uses the SDK timer elsewhere. The SDK stops the worker on socket close. OS suspension and network outages can still interrupt delivery.
 - The SDK retries transport errors, rejected joins and timeouts. A successful WebSocket upgrade alone does not confirm that a channel joined.
 - After `orders_shared` reports `CLOSED`, the application recreates it after 1 second. Consecutive closures before a successful join double the delay up to 30 seconds. A successful subscription or removal of the last listener resets the delay. Obsolete callbacks are ignored.
-- `reconnectOrders()` waits for an unhealthy channel to be removed before replacing it. Concurrent requests share the operation. It leaves healthy channels and the initial join in progress alone.
-- Production pages request recovery and fresh data on browser `online` events and when the tab becomes visible. The 15-minute visibility throttle applies only after a successful subscription and initial snapshot.
+- `reconnectOrders()` leaves healthy and joining channels alone. When the socket is down, the SDK can rejoin errored channels on the replacement socket. A channel still marked joined on a lost socket needs removal and replacement. Concurrent replacement requests share the operation.
+- Production pages request recovery and fresh data on browser `online` events and when the tab becomes visible. The 15-minute visibility throttle for orders applies only after a successful subscription and initial snapshot while the socket is connected.
 - After an orders error, timeout or closure, the production queue and navigation counts each check for changes over HTTP every 15 seconds while visible and online. Repeated errors keep the same polling interval. A tick skips pending or in-flight reads. Successful resubscription cancels polling and requests an immediate snapshot. Leaving the page cancels its polling. These reads never retry a user action.
-- Timeline recreates a closed tracking channel after 1 second and cancels that retry when leaving/changing the view. Successful subscription requests reconciliation of missed tracking updates.
-- `utils/coalesced-refresh.ts` prevents an older in-flight snapshot from overwriting a newer event. Production initial/reconnect snapshots use this helper as well as navigation/tracking snapshots. Every successful production subscription requests a snapshot, closing the initial fetch/subscription gap.
+- Production viewer indicators refresh on first load, successful subscription, visible tab return and network restoration. A missing or stale viewer channel is replaced independently of orders. Terminal closures retry after 1 second with doubling delays capped at 30 seconds. A delete without both viewer and order identifiers requests a fresh viewer list.
+- Timeline line items, tracking rows and production viewers each use the same 15-second fallback for their own subscription. An orders failure refreshes Timeline line items for the current ID set. A tracking failure refreshes the current tracking view and retains its filters. Neither needs to wait for the other channel to recover.
+- Timeline recreates a closed tracking channel after 1 second and cancels that retry when leaving or changing views. Each successful subscription stops its polling and triggers an immediate catch-up read.
+- `utils/coalesced-refresh.ts` prevents an older in-flight snapshot from overwriting a newer event. Changing Timeline IDs or leaving the page cancels the previous line-item refresh and its polling.
 
-Snapshots repair changes missed during an outage. Failed snapshot queries log `Background refresh failed:` after any SDK retries. Another poll or refresh trigger can retry them. A successful snapshot leaves the indicator red if the channel is still down. A green indicator confirms the subscription and does not guarantee that the latest snapshot succeeded. Timeline line items, tracking and viewer state have separate synchronization paths and do not use the 15-second fallback.
+Snapshots repair changes missed during an outage. A failed read can retry on a later poll or refresh trigger. A successful snapshot leaves the indicator red if the channel is still down. A green indicator confirms the subscription and does not guarantee that the latest snapshot succeeded.
 
 The production page also queries the special `order_id=0` row every 30 minutes and compares its notes timestamp with the page's saved value. Its “page might be out of sync” message is a separate freshness signal, not a WebSocket diagnosis. That row also controls version/maintenance banners, which can take priority over the displayed connection warning.
 
@@ -49,7 +51,7 @@ The production page also queries the special `order_id=0` row every 30 minutes a
 | Amber `CONNECTING` / `connecting` | Subscription has not yet been confirmed. |
 | Green `ACTIVE` / `live` | Orders channel subscribed; Timeline requires both its orders and tracking channels. |
 | Amber `RECONNECTING` / `reconnecting` | An error, timeout, or closure occurred less than 5 seconds ago. Live updates may be delayed. |
-| Red `DISCONNECTED` / `disconnected` | The interruption has continued for at least 5 seconds. Automatic recovery continues. Visible, online production queues and navigation counts also check for changes every 15 seconds. |
+| Red `DISCONNECTED` / `disconnected` | The interruption has continued for at least 5 seconds. Automatic recovery continues. Visible, online pages check affected data over HTTP every 15 seconds. |
 
 Repeated failures do not extend the 5-second grace period. Recovery cancels the pending warning immediately. Production checkbox clicks during recovery remain available and show a brief warning about delayed updates. The older `REALTIME_IDLE_MS` constant in `order-organizer.tsx` is unused and has no effect on disconnect detection.
 
@@ -78,7 +80,7 @@ Diagnostics keep the last 100 events in this tab's memory, including UTC timesta
 
 Healthy heartbeat entries are recorded without console warnings. Failures emit `[realtime]` warnings. Raw SDK payloads, row data, session objects, and connection URLs are not logged by this diagnostic code. WebSocket messages/HAR exports can contain credentials and private order data; use the compact diagnostic history for sharing instead.
 
-`orders_shared: RECONNECT_REQUESTED` marks an application-initiated recovery of an unhealthy channel. Distinguish it from a server/SDK `CLOSED` record when reviewing the sequence.
+`RECONNECT_REQUESTED` on `orders_shared` or `order_viewers_rt` marks application-initiated recovery. Distinguish it from a server/SDK `CLOSED` record when reviewing the sequence.
 
 ## Interpret the evidence before changing settings
 
@@ -126,7 +128,9 @@ npm run build
 git diff --check
 ```
 
-All 27 tests, TypeScript, the local production build and the diff check passed on 2026-12-17. The SDK regression test exercises a rejected join and worker cleanup using an in-memory transport.
+All 32 tests, TypeScript, the local production build and the diff check passed on 2026-12-18. The SDK regression test exercises a rejected join and worker cleanup using an in-memory transport.
+
+The Dia check used the Print and Timeline components with the installed Supabase client, a local HTTP and WebSocket simulator, and a fictional `TEST-REALTIME` order. The Print socket closed while hidden and both channels still reported joined. Returning restored the viewer subscription, cleared the missed exit and displayed subsequent viewer events. A viewer-only closure also recovered. With joins withheld for 17 seconds, both pages stayed red while the viewer, Timeline note and ticket status updated on the 15-second poll. Both pages reconciled further changes on rejoin, then stopped polling.
 
 The Chrome checks used built Print and Cut pages with synthetic sessions, intercepted WebSockets, accelerated worker ticks and fixture data. A sustained rejected join turned red, polling reconciled a missed removal, and recovery restored the queue. Two subsequent socket drops left one worker running. Both pages and their counts agreed on a simulated move from Print to Cut. Simulated visibility and online events recovered a failed subscription without a reload.
 
@@ -155,7 +159,7 @@ Capture `window.stickerbeatRealtimeDiagnostics` before reloading if anything fai
 - Successful subscriptions request complete queue snapshots. Initial connection and unstable/repeated reconnects can increase database reads and briefly delay rendering large queues.
 - Snapshot invalidation favors newer events. Sustained table activity can repeatedly discard an in-flight snapshot and postpone completion of initial/catch-up loading, even when the events concern another queue.
 - Repeated terminal tracking-channel closures schedule repeated 1-second joins. Monitor channel-join/error volume if a persistent authorization or service problem causes a reconnect loop.
-- During a sustained orders outage each visible, online queue can request four additional snapshots per minute, plus navigation counts. HTTP outages also prevent these reads. A successful subscription ends polling even if a later snapshot fails. Viewer channels lack terminal-close recreation and catch-up queries.
+- During a sustained outage each affected dataset can trigger four extra snapshots per minute per visible, online tab. Paginated snapshots may require multiple HTTP reads. HTTP outages also prevent these reads. A successful subscription ends polling even if a later snapshot fails.
 - Diagnostics are limited to 100 in-memory events. Reloads erase them and prolonged failure loops can produce many console warnings.
 
 Deployment gate: both sessions must agree on saved order state after reconnection without a manual reload, and realistic event traffic must not leave initial/catch-up loading stalled. Automated checks alone do not establish those properties in a real browser.

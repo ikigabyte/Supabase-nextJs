@@ -262,6 +262,22 @@ test('recovery detects transport loss and does not reconnect after all listeners
   assert.equal(c.timer.size, 0);
 });
 
+test('returning to a queue lets the SDK rejoin errored channels on the shared socket once', async () => {
+  const c = ordersConnection();
+  let connections = 0;
+  c.client.realtime.isConnected = () => false;
+  c.client.realtime.connect = () => { connections++; };
+  const stop = c.subscribeToOrders(() => {}, () => {});
+  c.channels[0].status('CHANNEL_ERROR');
+  c.channels[0].state = 'errored';
+  await c.reconnectOrders();
+  c.channels[0].state = 'joining';
+  await c.reconnectOrders();
+  assert.equal(connections, 1);
+  assert.equal(c.removed.length, 0);
+  stop();
+});
+
 test('shared subscriptions forward and replay the original connection error', () => {
   const c = ordersConnection();
   const received = [];
@@ -318,6 +334,102 @@ test('production page handles cached CLOSED status and reconciles after reconnec
   stop();
 });
 
+function viewerPage() {
+  const timer = clock();
+  const listeners = {}, channels = [];
+  let rows = [], viewers = new Map(), connected = true;
+  const browser = {
+    visibilityState: 'visible', onLine: true,
+    addEventListener(name, callback) { listeners[name] = callback; },
+    removeEventListener(name) { delete listeners[name]; },
+  };
+  const client = {
+    ...database(() => rows),
+    realtime: { isConnected: () => connected, connect() { connected = true; } },
+    getChannels: () => channels,
+    channel() {
+      const ch = {
+        state: 'joining',
+        on(_event, _filter, callback) { this.change = callback; return this; },
+        subscribe(callback) { this.status = callback; return this; },
+      };
+      channels.push(ch);
+      return ch;
+    },
+    async removeChannel(ch) {
+      channels.splice(channels.indexOf(ch), 1);
+      ch.status('CLOSED');
+    },
+  };
+  const stop = effect('components/order-organizer.tsx', 'order_viewers_rt', {
+    ...timer, window: browser, document: browser, navigator: browser, supabase: client,
+    createCoalescedRefresh: refreshFactory(timer), recordRealtimeDiagnostic() {},
+    parsePgTs: value => new Date(value), ensureViewerDisplayOrder() {},
+    computeLatestViewersByUser: () => new Map(), setViewersByUser() {}, setNowTick() {},
+    setViewerOrdersByUser(next) { viewers = typeof next === 'function' ? next(viewers) : next; },
+  });
+  return { timer, listeners, channels, stop, get viewers() { return viewers; },
+    setRows(next) { rows = next; }, disconnect() { connected = false; } };
+}
+
+test('viewer recovery replaces a stale joined channel and ignores events from the previous socket', async () => {
+  const v = viewerPage();
+  const first = v.channels[0];
+  const row = { name_id: 'TEST-REALTIME', user_id: 'visitor', last_updated: new Date().toISOString() };
+  v.setRows([row]);
+  v.listeners.online();
+  assert.equal(v.channels[0], first, 'leave an initial join alone');
+  first.state = 'joined';
+  first.status('SUBSCRIBED');
+  await v.timer.run(0);
+  assert.ok(v.viewers.has('visitor'));
+  v.listeners.visibilitychange();
+  assert.equal(v.channels[0], first, 'healthy returns do not rejoin');
+  v.disconnect();
+  v.setRows([]);
+  v.listeners.visibilitychange();
+  v.listeners.online();
+  await new Promise(setImmediate);
+  assert.equal(v.channels.length, 1);
+  const replacement = v.channels[0];
+  assert.notEqual(replacement, first);
+  replacement.status('SUBSCRIBED');
+  await v.timer.run(0);
+  assert.equal(v.viewers.size, 0, 'reconciles the missed viewer exit');
+  first.change({ eventType: 'INSERT', new: row });
+  assert.equal(v.timer.size, 0);
+  replacement.change({ eventType: 'INSERT', new: row });
+  v.timer.run(200);
+  assert.ok(v.viewers.get('visitor').has('TEST-REALTIME'));
+  v.stop();
+  assert.deepEqual(Object.keys(v.listeners), []);
+  assert.equal(v.timer.size, 0);
+});
+
+test('viewer outages poll, recover closed channels with backoff and cancel on unmount', async () => {
+  const v = viewerPage();
+  const first = v.channels[0];
+  await v.timer.run(0);
+  first.state = 'errored';
+  first.status('CHANNEL_ERROR');
+  v.listeners.online();
+  assert.equal(v.channels[0], first, 'allow the SDK to rejoin');
+  await v.timer.run(0);
+  v.setRows([{ name_id: 'TEST-REALTIME', user_id: 'visitor', last_updated: new Date().toISOString() }]);
+  await v.timer.run(15000);
+  assert.equal(v.viewers.size, 1);
+  v.channels.pop().status('CLOSED');
+  v.timer.run(1000);
+  v.channels.pop().status('CLOSED');
+  v.timer.run(2000);
+  v.channels[0].status('SUBSCRIBED');
+  await v.timer.run(0);
+  assert.equal(v.timer.size, 0);
+  v.channels.pop().status('CLOSED');
+  v.stop();
+  assert.equal(v.timer.size, 0);
+});
+
 test('production indicator shows ACTIVE only after a confirmed subscription', () => {
   const file = 'components/order-organizer.tsx';
   const source = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -366,8 +478,10 @@ test('production reconciliation does not restore a deleted row from an older in-
 
 test('healthy visibility refreshes are throttled but an unhealthy queue recovers on every return', async () => {
   const timer = clock();
+  let connected = true;
   let visibility, online, status, recoveries = 0, fetches = 0;
   const stop = productionPage(timer, {
+    supabase: { realtime: { isConnected: () => connected } },
     window: { addEventListener(_event, callback) { online = callback; }, removeEventListener() {} },
     document: { visibilityState: 'visible', addEventListener(_event, callback) { visibility = callback; }, removeEventListener() {} },
     fetchAllOrders: async () => { fetches++; return []; },
@@ -379,10 +493,13 @@ test('healthy visibility refreshes are throttled but an unhealthy queue recovers
   visibility();
   visibility();
   assert.equal(recoveries, 1);
+  connected = false;
+  visibility();
+  assert.equal(recoveries, 2, 'a silent loss bypasses the throttle even if the channel still reports joined');
   status('CHANNEL_ERROR');
   visibility();
   online();
-  assert.equal(recoveries, 3);
+  assert.equal(recoveries, 4);
   await timer.run(0);
   assert.equal(fetches, 2, 'nearby recovery signals share one refresh');
   stop();
@@ -609,6 +726,60 @@ function tracking(view = 'active', searching = false) {
   });
   return { timer, db, initial, change, status, stop, channels, removed, get connectionStatus() { return connectionStatus; }, get state() { return state; }, setRows(next) { rows = next; } };
 }
+
+test('Timeline tracking polls through timeouts and reconciles immediately on recovery', async () => {
+  const t = tracking();
+  t.status('SUBSCRIBED');
+  await t.timer.run(0);
+  t.status('CHANNEL_ERROR');
+  t.status('TIMED_OUT');
+  t.timer.run(5000);
+  t.setRows([{ ...t.initial, ticket_status: 'open' }]);
+  await t.timer.run(15000);
+  assert.equal(t.state[0].ticket_status, 'open');
+  assert.equal(t.connectionStatus, 'ERROR');
+  assert.equal(t.timer.size, 1, 'only one interval');
+  t.setRows([]);
+  t.status('SUBSCRIBED');
+  await t.timer.run(0);
+  assert.equal(t.state.length, 0);
+  assert.equal(t.timer.size, 0);
+  t.stop();
+});
+
+test('Timeline line items keep newer events when a fallback read overlaps a rejoin', async () => {
+  const timer = clock();
+  let change, status, resolve, reads = 0, state;
+  const stop = effect('components/timeline-display.tsx', 'createRealtimeStatusMonitor(setOrdersRealtimeStatus)', {
+    timelineOrderIdsKey: '1', createRealtimeStatusMonitor: statusFactory(timer),
+    createCoalescedRefresh: refreshFactory(timer), setOrdersRealtimeStatus() {},
+    subscribeToOrders(event, connection) { change = event; status = connection; return () => {}; },
+    setOrdersById(update) { state = update(state); }, sortTimelineRowsByDashNumber: rows => rows,
+    async fetchTimelineOrderRows() {
+      const value = ++reads;
+      if (value === 3) await new Promise(done => { resolve = done; });
+      return () => { state = { 1: [{ name_id: 'TEST-REALTIME', notes: value }] }; };
+    },
+  });
+  status('SUBSCRIBED');
+  await timer.run(0);
+  assert.equal(timer.size, 0);
+  status('CHANNEL_ERROR');
+  await timer.run(15000);
+  assert.equal(state[1][0].notes, 2);
+  const pending = timer.run(15000);
+  status('SUBSCRIBED');
+  change({ eventType: 'UPDATE', new: { order_id: 1, name_id: 'TEST-REALTIME', notes: 'live' }, old: {} });
+  resolve();
+  await pending;
+  assert.equal(state[1][0].notes, 'live');
+  await timer.run(250);
+  assert.equal(reads, 4, 'one catch-up after the slow read');
+  assert.equal(timer.size, 0);
+  status('CLOSED');
+  stop();
+  assert.equal(timer.size, 0, 'no late polls or warnings');
+});
 
 test('tracking patches notes, inserts, active exits, status exits and deletes without full refetches', async () => {
   const t = tracking();

@@ -1049,10 +1049,11 @@ export function TimelineOrders() {
       .map(Number);
 
     if (allIds.length === 0) {
-      setOrdersById({});
-      setOrdersLoading(false);
-      hasLoadedTimelineRowsRef.current = false;
-      return;
+      return () => {
+        setOrdersById({});
+        setOrdersLoading(false);
+        hasLoadedTimelineRowsRef.current = false;
+      };
     }
 
     if (!hasLoadedTimelineRowsRef.current) {
@@ -1069,11 +1070,10 @@ export function TimelineOrders() {
 
     if (error) {
       console.error("Error fetching orders for timeline:", error);
-      if (!hasLoadedTimelineRowsRef.current) {
-        setOrdersById(base);
-      }
-      setOrdersLoading(false);
-      return;
+      return () => {
+        if (!hasLoadedTimelineRowsRef.current) setOrdersById(base);
+        setOrdersLoading(false);
+      };
     }
 
     const grouped: Record<number, Order[]> = { ...base };
@@ -1090,9 +1090,11 @@ export function TimelineOrders() {
       );
     });
 
-    setOrdersById(grouped);
-    hasLoadedTimelineRowsRef.current = true;
-    setOrdersLoading(false);
+    return () => {
+      setOrdersById(grouped);
+      hasLoadedTimelineRowsRef.current = true;
+      setOrdersLoading(false);
+    };
   }, [timelineOrderIdsKey]);
 
   const handleShipTimelineOrder = async (orderId: number) => {
@@ -1122,7 +1124,8 @@ export function TimelineOrders() {
       console.log("[timeline shipped] refreshing timeline order rows", {
         orderId,
       });
-      await fetchTimelineOrderRows();
+      const applyRows = await fetchTimelineOrderRows();
+      applyRows();
       console.log("[timeline shipped] refreshed timeline order rows", {
         orderId,
       });
@@ -1264,11 +1267,6 @@ export function TimelineOrders() {
     }
   };
 
-  // Fetch all orders for the visible timeline (due + future) in bulk and group by order_id
-  useEffect(() => {
-    void fetchTimelineOrderRows();
-  }, [fetchTimelineOrderRows]);
-
   useEffect(() => {
     const nextMetadataByOrderId: Record<number, TrackingTimelineMetadata> = {};
     combinedOrders.forEach((row) => {
@@ -1312,8 +1310,11 @@ export function TimelineOrders() {
     );
 
     const connection = createRealtimeStatusMonitor(setOrdersRealtimeStatus);
-    let hasSubscribed = false;
+    const refresh = createCoalescedRefresh(fetchTimelineOrderRows, 250);
+    refresh.request(true);
     const unsubscribe = subscribeToOrders((payload) => {
+        const row = payload.eventType === "DELETE" ? payload.old : payload.new;
+        if (visibleOrderIds.has(Number(row.order_id))) refresh.invalidate();
         if (payload.eventType === "INSERT") {
           const newOrder = payload.new as Order;
           const orderId = Number(newOrder.order_id);
@@ -1398,17 +1399,16 @@ export function TimelineOrders() {
         }
     }, (status) => {
         connection.update(status);
-        if (status === "SUBSCRIBED") {
-          if (hasSubscribed) void fetchTimelineOrderRows();
-          hasSubscribed = true;
-        }
+        refresh.setPolling(status !== "SUBSCRIBED");
+        if (status === "SUBSCRIBED") refresh.request(true);
       });
 
     return () => {
       connection.cancel();
+      refresh.cancel();
       unsubscribe();
     };
-  }, [timelineOrderIdsKey]);
+  }, [timelineOrderIdsKey, fetchTimelineOrderRows]);
 
   useEffect(() => {
     const applySelection = (selectionMap: Map<HTMLTableElement, DragSel>) => {
@@ -1701,6 +1701,7 @@ export function TimelineOrders() {
         if (cancelled || channel !== nextChannel) return;
         recordRealtimeDiagnostic("tracking_timeline_realtime", status, { message: error?.message });
         connection.update(status);
+        refresh.setPolling(status !== "SUBSCRIBED");
         if (status === "SUBSCRIBED") {
           refresh.request(true);
         }

@@ -880,6 +880,11 @@ export function OrderOrganizer({ orderType, defaultPage }: { orderType: OrderTyp
     };
 
     const queueChange = (change: OrderViewerChange) => {
+      refresh.invalidate();
+      if (change.eventType === "DELETE" && (!change.old.user_id || !change.old.name_id)) {
+        refresh.request();
+        return;
+      }
       pendingChanges.push(change);
       if (changeTimer) clearTimeout(changeTimer);
       // A selection replacement deletes the old rows before inserting the new set.
@@ -887,9 +892,13 @@ export function OrderOrganizer({ orderType, defaultPage }: { orderType: OrderTyp
       changeTimer = setTimeout(applyPendingChanges, 200);
     };
 
-    (async () => {
+    const refresh = createCoalescedRefresh(async () => {
       const { data, error } = await supabase.from("order_viewers").select("user_id, last_updated, name_id");
-      if (!error && !cancelled) {
+      if (error) throw error;
+      return () => {
+        // The snapshot includes changes queued before the read began.
+        if (changeTimer) clearTimeout(changeTimer);
+        pendingChanges.length = 0;
         const ordersByUserMap = new Map<string, Map<string, Date>>();
         (data as OrderViewerRow[]).forEach((r) => {
           const d = parsePgTs(r.last_updated);
@@ -908,32 +917,76 @@ export function OrderOrganizer({ orderType, defaultPage }: { orderType: OrderTyp
         setViewerOrdersByUser(ordersByUserMap);
         setViewersByUser(computeLatestViewersByUser(ordersByUserMap));
         setNowTick(Date.now());
-      } else if (error) {
-        console.error("order_viewers init error:", error);
-      }
-    })();
+      };
+    }, 200);
 
-    const ch = supabase
-      .channel("order_viewers_rt")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "order_viewers" }, // INSERT + UPDATE (+ DELETE if you ever need)
-        (payload) => {
+    let channel: ReturnType<typeof supabase.channel> | undefined;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let retryDelay = 1000;
+    const connect = () => {
+      if (cancelled || channel) return;
+      const next = supabase.channel("order_viewers_rt");
+      channel = next;
+      next
+        .on("postgres_changes", { event: "*", schema: "public", table: "order_viewers" }, (payload) => {
+          if (cancelled || channel !== next) return;
           queueChange({
             eventType: payload.eventType,
             new: payload.new as Partial<OrderViewerRow>,
             old: payload.old as Partial<OrderViewerRow>,
           });
+        })
+        .subscribe((status, error) => {
+          if (cancelled || channel !== next) return;
+          recordRealtimeDiagnostic("order_viewers_rt", status, { message: error?.message });
+          refresh.setPolling(status !== "SUBSCRIBED");
+          if (status === "SUBSCRIBED") {
+            retryDelay = 1000;
+            refresh.request(true);
+          } else if (status === "CLOSED") {
+            channel = undefined;
+            retry = setTimeout(connect, retryDelay);
+            retryDelay = Math.min(retryDelay * 2, 30_000);
+          }
+        });
+    };
+
+    const recover = () => {
+      if (document.visibilityState !== "visible" || !navigator.onLine) return;
+      refresh.request(true);
+      if (!channel) return;
+      if (supabase.getChannels().includes(channel)) {
+        if (channel.state === "joining") return;
+        // The SDK rejoins errored channels when the socket opens.
+        if (channel.state === "errored") {
+          supabase.realtime.connect();
+          return;
         }
-      )
-      .subscribe((status, error) => {
-        if (!cancelled) recordRealtimeDiagnostic("order_viewers_rt", status, { message: error?.message });
-      });
+        if (channel.state === "joined" && supabase.realtime.isConnected()) return;
+      }
+      // A suspended tab can retain a joined channel for a socket that no longer exists.
+      const previous = channel;
+      channel = undefined;
+      recordRealtimeDiagnostic("order_viewers_rt", "RECONNECT_REQUESTED");
+      refresh.setPolling(true);
+      void supabase.removeChannel(previous)
+        .catch((error) => console.error("Failed to remove viewer channel:", error))
+        .finally(connect);
+    };
+
+    refresh.request(true);
+    connect();
+    window.addEventListener("online", recover);
+    document.addEventListener("visibilitychange", recover);
 
     return () => {
       cancelled = true;
+      window.removeEventListener("online", recover);
+      document.removeEventListener("visibilitychange", recover);
+      clearTimeout(retry);
       if (changeTimer) clearTimeout(changeTimer);
-      supabase.removeChannel(ch);
+      refresh.cancel();
+      if (channel) void supabase.removeChannel(channel);
     };
   }, [computeLatestViewersByUser, ensureViewerDisplayOrder, supabase]);
 
@@ -1387,7 +1440,8 @@ export function OrderOrganizer({ orderType, defaultPage }: { orderType: OrderTyp
     const onVisibility = () => {
       if (document.visibilityState !== "visible") return;
       const now = Date.now();
-      if (subscribed && hasLoadedOnce.current && now - lastVisibilityRefreshAtRef.current < VISIBILITY_REFRESH_MIN_MS) return;
+      if (subscribed && hasLoadedOnce.current && supabase.realtime.isConnected() &&
+          now - lastVisibilityRefreshAtRef.current < VISIBILITY_REFRESH_MIN_MS) return;
       lastVisibilityRefreshAtRef.current = now;
       recover();
     };
